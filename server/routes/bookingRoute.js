@@ -351,6 +351,27 @@ router.post("/bookservice", async (req, res) => {
             bookingData.returnTrip = returnTrip || false;
         }
 
+        // Calculate platform commission and admin net earning on arrival
+        const bType = String(bookingType || 'Automatic Booking');
+        const isInquiry = bType === 'Inquari Booking' || bType === 'inquiry' || bType.toLowerCase().includes('inqu');
+        let grossAmount = Number(totalAmount) || 0;
+        if (isInquiry && grossAmount === 0 && (rentperday || serviceData.rentperday)) {
+            grossAmount = Number(rentperday || serviceData.rentperday);
+            bookingData.totalAmount = grossAmount;
+        }
+
+        // Platform charges: Flat ₹200 for Inquiry bookings, 5% for Automatic or Manual bookings
+        let commission = 0;
+        if (isInquiry) {
+            commission = 200;
+        } else {
+            commission = Math.round(grossAmount * 0.05 * 100) / 100;
+        }
+        const netEarning = Math.max(0, Math.round((grossAmount - commission) * 100) / 100);
+
+        bookingData.platformCommission = commission;
+        bookingData.adminNetEarning = netEarning;
+
         // Save booking
         const newBooking = new Booking(bookingData);
         await newBooking.save();
@@ -512,7 +533,13 @@ router.get("/getallbookings", async (req, res) => {
         const { userid } = req.query;
         if (!userid) return res.status(400).json({ message: "User ID required" });
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+            }
+        }
         if (!user) return res.status(404).json({ message: "User not found" });
 
         // Check roles
@@ -624,23 +651,31 @@ router.post("/updatestatus", async (req, res) => {
 
         // Update the booking status
         booking.status = status;
+
+        // Platform Commission: Flat ₹200 for Inquiry bookings, 5% of total for standard bookings
+        const bType = String(booking.bookingType || '');
+        const isInquiry = bType === 'Inquari Booking' || bType === 'inquiry' || bType.toLowerCase().includes('inqu');
+        let total = Number(booking.totalAmount) || 0;
+        if (isInquiry && total === 0 && booking.rentperday) {
+            total = Number(booking.rentperday);
+            booking.totalAmount = total;
+        }
+
+        let commission = 0;
+        if (isInquiry) {
+            commission = 200;
+        } else {
+            commission = Math.round(total * 0.05 * 100) / 100;
+        }
+        booking.platformCommission = commission;
+        booking.adminNetEarning = Math.max(0, Math.round((total - commission) * 100) / 100);
+
         if (status === 'completed') {
             const now = new Date();
             booking.completedAt = now;
             // Immediate maturity for testing (bypasses 2-day hold so payout can be tested right away)
             booking.escrowReleaseDate = now;
 
-            // Platform Commission: Flat ₹200 for Inquiry bookings, 5% of total for standard bookings
-            const total = Number(booking.totalAmount) || 0;
-            const isInquiry = booking.bookingType === 'Inquari Booking' || booking.bookingType === 'inquiry';
-            let commission = 0;
-            if (isInquiry) {
-                commission = 200;
-            } else {
-                commission = Math.round(total * 0.05 * 100) / 100;
-            }
-            booking.platformCommission = commission;
-            booking.adminNetEarning = Math.max(0, total - commission);
             if (booking.payoutStatus !== 'paid' && booking.payoutStatus !== 'payout_requested') {
                 booking.payoutStatus = 'available';
             }
@@ -966,7 +1001,13 @@ router.get("/dashboard", async (req, res) => {
             return res.status(400).json({ message: "User ID required" });
         }
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+            }
+        }
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
@@ -1048,7 +1089,13 @@ router.get("/check-new", async (req, res) => {
             return res.status(400).json({ message: "User ID required" });
         }
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+            }
+        }
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }

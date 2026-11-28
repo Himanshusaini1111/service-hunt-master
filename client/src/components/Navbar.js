@@ -222,7 +222,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                 localStorage.setItem("helperToken", token);
                 const updatedUser = {
                     ...user,
-                    _id: helper._id,
+                    _id: user?._id || helper._id,
                     name: helper.name || user?.name,
                     email: helper.email || user?.email,
                     phone: helper.phone || user?.phone,

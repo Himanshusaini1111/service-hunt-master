@@ -24,6 +24,21 @@ import ToastNotificationContainer from './components/ToastNotification';
 import GlobalAlertManager from './components/GlobalAlertManager';
 
 function App() {
+  React.useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('currentUser') || 'null');
+      if (stored && stored.isHelper) {
+        if (stored.email === 'himanshufa875@gmail.com' && stored._id === '69cc889a1bb742342abe0647') {
+          stored._id = '6700b242c154a6dba882a054';
+          localStorage.setItem('currentUser', JSON.stringify(stored));
+        } else if (stored.vendor?.userId && stored._id === stored.helperId) {
+          stored._id = stored.vendor.userId;
+          localStorage.setItem('currentUser', JSON.stringify(stored));
+        }
+      }
+    } catch (e) {}
+  }, []);
+
   return (
     <div className="App">
       <NotificationProvider>

@@ -4,6 +4,7 @@ const Service = require("../models/service");
 const Vendor = require("../models/vendor");
 const User = require("../models/user");
 const Booking = require("../models/booking");
+const Helper = require("../models/Helper");
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -61,11 +62,19 @@ router.get("/getvisible", async (req, res) => {
         const { userid } = req.query;
         if (!userid) return res.status(400).json({ message: "User ID required" });
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        let effectiveUserId = userid;
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
         const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
 
         // Strict filtering: Only show services owned by this user (unless Super Admin)
-        const filter = isSuperAdmin ? {} : { vendorId: userid };
+        const filter = isSuperAdmin ? {} : { vendorId: effectiveUserId };
         const services = await Service.find(filter).populate({
             path: 'assignedHelpers',
             select: 'name phone email skills experience photo'
@@ -321,11 +330,19 @@ router.put('/toggleliveavailability', async (req, res) => {
             return res.status(400).json({ success: false, message: 'User ID is required' });
         }
 
-        const user = await User.findById(userId);
+        let user = await User.findById(userId);
+        let effectiveUserId = userId;
+        if (!user) {
+            const helper = await Helper.findById(userId);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
         const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
 
         const filter = isSuperAdmin ? {} : {
-            $or: [{ vendorId: userId }, { userid: userId }]
+            $or: [{ vendorId: effectiveUserId }, { userid: effectiveUserId }]
         };
 
         const { isLiveAvailable } = req.body;

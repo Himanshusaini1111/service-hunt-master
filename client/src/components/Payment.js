@@ -268,7 +268,8 @@ export function Payment({ userId, isSuperAdmin }) {
 
     // Filtered Bookings for the Payment Hub
     const filteredBookings = allBookings.filter(b => {
-        // Method filter
+        const bType = String(b.bookingType || '').toLowerCase();
+        // Method / Type filter
         if (paymentFilter === 'CASH') {
             if (b.paymentMethod !== 'CASH_AFTER_SERVICE') return false;
         } else if (paymentFilter === 'ONLINE') {
@@ -278,7 +279,11 @@ export function Payment({ userId, isSuperAdmin }) {
         } else if (paymentFilter === 'NEW') {
             if (!['booked', 'pending', 'confirmed', 'assigned', 'in-progress'].includes(b.status)) return false;
         } else if (paymentFilter === 'INQUIRY') {
-            if (b.bookingType !== 'Inquari Booking' && b.bookingType !== 'inquiry' && b.paymentMethod !== 'N/A') return false;
+            if (!bType.includes('inqu') && b.paymentMethod !== 'N/A') return false;
+        } else if (paymentFilter === 'AUTOMATIC') {
+            if (!bType.includes('auto')) return false;
+        } else if (paymentFilter === 'MANUAL') {
+            if (!bType.includes('manual')) return false;
         }
 
         // Search term filter
@@ -300,20 +305,32 @@ export function Payment({ userId, isSuperAdmin }) {
         {
             title: 'Booking & Customer',
             key: 'service',
-            render: (_, record) => (
-                <div>
-                    <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '13.5px' }}>{record.service}</div>
-                    <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
-                        <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '1px 5px', borderRadius: 4 }}>
-                            #{record._id?.slice(-6)?.toUpperCase()}
-                        </span>
-                        {' '}• {record.customerName} {record.customerPhone ? `(📞 ${record.customerPhone})` : ''}
+            render: (_, record) => {
+                const bType = String(record.bookingType || 'Automatic Booking');
+                const isAuto = bType.toLowerCase().includes('auto');
+                const isManual = bType.toLowerCase().includes('manual');
+                const isInquiry = bType.toLowerCase().includes('inqu') || record.paymentMethod === 'N/A';
+
+                return (
+                    <div>
+                        <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '13.5px' }}>{record.service}</div>
+                        <div style={{ marginTop: '4px', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            {isAuto && <span style={{ fontSize: '11px', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '2px 7px', borderRadius: 12 }}>⚡ Automatic Booking</span>}
+                            {isManual && <span style={{ fontSize: '11px', fontWeight: 700, background: '#f0fdfa', color: '#0f766e', border: '1px solid #99f6e4', padding: '2px 7px', borderRadius: 12 }}>📋 Manual Booking</span>}
+                            {isInquiry && <span style={{ fontSize: '11px', fontWeight: 700, background: '#faf5ff', color: '#7e22ce', border: '1px solid #e9d5ff', padding: '2px 7px', borderRadius: 12 }}>📞 Inquiry Booking</span>}
+                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, fontSize: '11px' }}>
+                                #{record._id?.slice(-6)?.toUpperCase()}
+                            </span>
+                            <span style={{ fontSize: '11.5px', color: '#334155' }}>
+                                • {record.customerName} {record.customerPhone ? `(${record.customerPhone})` : ''}
+                            </span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '3px' }}>
+                            📅 {new Date(record.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </div>
                     </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                        📅 {new Date(record.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                </div>
-            )
+                );
+            }
         },
         {
             title: 'Booking Status',
@@ -341,7 +358,7 @@ export function Payment({ userId, isSuperAdmin }) {
             render: (_, record) => {
                 const isInquiry = record.bookingType === 'Inquari Booking' || record.bookingType === 'inquiry' || record.paymentMethod === 'N/A';
                 if (isInquiry) {
-                    return <Tag color="purple">📞 Inquiry (No Checkout)</Tag>;
+                    return <Tag color="purple">📞 Inquiry (Direct Quote)</Tag>;
                 }
                 const method = record.paymentMethod || 'CASH_AFTER_SERVICE';
                 if (method === 'FULL_ONLINE') {
@@ -384,7 +401,7 @@ export function Payment({ userId, isSuperAdmin }) {
             key: 'paymentStatus',
             render: (_, record) => {
                 const isInquiry = record.bookingType === 'Inquari Booking' || record.bookingType === 'inquiry' || record.paymentMethod === 'N/A';
-                if (isInquiry) return <span style={{ color: '#94a3b8', fontSize: '12px' }}>N/A</span>;
+                if (isInquiry) return <Tag color="purple" style={{ fontWeight: 600, borderRadius: 12 }}>📞 Direct Settlement</Tag>;
 
                 const status = record.paymentStatus || 'unpaid';
                 if (status === 'paid') {
@@ -397,45 +414,67 @@ export function Payment({ userId, isSuperAdmin }) {
             }
         },
         {
-            title: 'Total Amount',
+            title: 'Total Gross Amount',
             dataIndex: 'totalAmount',
             key: 'totalAmount',
-            render: (val) => (
-                <span style={{ fontWeight: 800, fontSize: '14.5px', color: '#0f172a' }}>
-                    ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-            )
-        },
-        {
-            title: 'Platform Charges',
-            key: 'platformCommission',
-            render: (_, record) => {
-                const isInquiry = record.bookingType === 'Inquari Booking' || record.bookingType === 'inquiry' || record.paymentMethod === 'N/A';
-                const commission = Number(record.platformCommission || 0);
+            render: (val, record) => {
+                const total = Number(val || 0);
                 return (
                     <div>
-                        <span style={{ fontWeight: 700, color: '#dc2626', fontSize: '13.5px' }}>
-                            -₹{commission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <span style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a' }}>
+                            ₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
-                        <div style={{ fontSize: '10.5px', color: '#64748b' }}>
-                            {isInquiry ? 'Flat ₹200 Inquiry Fee' : '5% Platform Fee'}
+                        <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 600 }}>
+                            Gross Amount
                         </div>
                     </div>
                 );
             }
         },
         {
-            title: 'Remaining Net Amount',
+            title: 'Platform Charges Cut',
+            key: 'platformCommission',
+            render: (_, record) => {
+                const bType = String(record.bookingType || '');
+                const isInquiry = bType.toLowerCase().includes('inqu') || record.paymentMethod === 'N/A';
+                const total = Number(record.totalAmount || 0);
+                const commission = Number(record.platformCommission) > 0 
+                    ? Number(record.platformCommission) 
+                    : (isInquiry ? 200 : Math.round(total * 0.05 * 100) / 100);
+
+                return (
+                    <div style={{ background: '#fef2f2', padding: '6px 10px', borderRadius: 8, border: '1px solid #fecaca', display: 'inline-block' }}>
+                        <div style={{ fontWeight: 800, color: '#dc2626', fontSize: '14.5px' }}>
+                            -₹{commission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#991b1b', marginTop: 2 }}>
+                            {isInquiry ? '🏷️ ₹200 Flat Fee Cut' : '⚡ 5% Platform Fee Cut'}
+                        </div>
+                    </div>
+                );
+            }
+        },
+        {
+            title: 'Remaining Total Amount',
             key: 'adminNetEarning',
             render: (_, record) => {
-                const net = Number(record.adminNetEarning || 0);
+                const bType = String(record.bookingType || '');
+                const isInquiry = bType.toLowerCase().includes('inqu') || record.paymentMethod === 'N/A';
+                const total = Number(record.totalAmount || 0);
+                const commission = Number(record.platformCommission) > 0 
+                    ? Number(record.platformCommission) 
+                    : (isInquiry ? 200 : Math.round(total * 0.05 * 100) / 100);
+                const net = Number(record.adminNetEarning) > 0
+                    ? Number(record.adminNetEarning)
+                    : Math.max(0, Math.round((total - commission) * 100) / 100);
+
                 return (
-                    <div>
-                        <span style={{ fontWeight: 800, color: '#059669', fontSize: '14.5px' }}>
+                    <div style={{ background: '#f0fdf4', padding: '6px 10px', borderRadius: 8, border: '1px solid #bbf7d0', display: 'inline-block' }}>
+                        <div style={{ fontWeight: 800, color: '#16a34a', fontSize: '15px' }}>
                             ₹{net.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                        <div style={{ fontSize: '10.5px', color: '#059669', fontWeight: 600 }}>
-                            Admin Net Share
+                        </div>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#15803d', marginTop: 2 }}>
+                            Remaining Total (Admin Net)
                         </div>
                     </div>
                 );
@@ -577,31 +616,40 @@ export function Payment({ userId, isSuperAdmin }) {
             render: (val) => <span style={{ fontWeight: 700, color: '#0f172a' }}>₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
         },
         {
-            title: 'Platform Fee (SuperAdmin)',
+            title: 'Platform Fee Cut',
             key: 'commission',
             render: (_, record) => {
-                const isInquiry = record.bookingType === 'Inquari Booking' || record.bookingType === 'inquiry';
+                const bType = String(record.bookingType || '');
+                const isInquiry = bType.toLowerCase().includes('inqu');
+                const commission = Number(record.platformCommission || (isInquiry ? 200 : (Number(record.totalAmount || 0) * 0.05)));
                 return (
                     <div>
                         <span style={{ fontWeight: 700, color: '#dc2626' }}>
-                            -₹{Number(record.platformCommission || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            -₹{commission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
-                        <div style={{ fontSize: 10.5, color: '#64748b' }}>
-                            {isInquiry ? 'Flat ₹200 Inquiry Fee' : '5% Platform Fee'}
+                        <div style={{ fontSize: 10.5, color: '#991b1b', fontWeight: 600 }}>
+                            {isInquiry ? '🏷️ ₹200 Flat Fee Cut' : '⚡ 5% Platform Fee Cut'}
                         </div>
                     </div>
                 );
             }
         },
         {
-            title: 'Net Admin Earning',
+            title: 'Remaining Net Earning',
             dataIndex: 'adminNetEarning',
             key: 'adminNetEarning',
-            render: (val) => (
-                <span style={{ fontWeight: 800, color: '#059669', fontSize: 14 }}>
-                    ₹{Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </span>
-            )
+            render: (val, record) => {
+                const bType = String(record.bookingType || '');
+                const isInquiry = bType.toLowerCase().includes('inqu');
+                const total = Number(record.totalAmount || 0);
+                const comm = Number(record.platformCommission || (isInquiry ? 200 : total * 0.05));
+                const net = Number(val) > 0 ? Number(val) : Math.max(0, total - comm);
+                return (
+                    <span style={{ fontWeight: 800, color: '#059669', fontSize: 14 }}>
+                        ₹{net.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                );
+            }
         },
         {
             title: 'Escrow / Payout Status',
@@ -1100,6 +1148,27 @@ export function Payment({ userId, isSuperAdmin }) {
                                     All ({allBookings.length})
                                 </Button>
                                 <Button 
+                                    type={paymentFilter === 'AUTOMATIC' ? 'primary' : 'default'}
+                                    onClick={() => setPaymentFilter('AUTOMATIC')}
+                                    style={{ borderRadius: 20, fontSize: 12 }}
+                                >
+                                    ⚡ Automatic ({allBookings.filter(b => (b.bookingType || '').toLowerCase().includes('auto')).length})
+                                </Button>
+                                <Button 
+                                    type={paymentFilter === 'MANUAL' ? 'primary' : 'default'}
+                                    onClick={() => setPaymentFilter('MANUAL')}
+                                    style={{ borderRadius: 20, fontSize: 12 }}
+                                >
+                                    📋 Manual ({allBookings.filter(b => (b.bookingType || '').toLowerCase().includes('manual')).length})
+                                </Button>
+                                <Button 
+                                    type={paymentFilter === 'INQUIRY' ? 'primary' : 'default'}
+                                    onClick={() => setPaymentFilter('INQUIRY')}
+                                    style={{ borderRadius: 20, fontSize: 12 }}
+                                >
+                                    📞 Inquiries ({paymentStats.inquiryCount || allBookings.filter(b => (b.bookingType || '').toLowerCase().includes('inqu')).length})
+                                </Button>
+                                <Button 
                                     type={paymentFilter === 'CASH' ? 'primary' : 'default'}
                                     onClick={() => setPaymentFilter('CASH')}
                                     style={{ borderRadius: 20, fontSize: 12 }}
@@ -1127,15 +1196,6 @@ export function Payment({ userId, isSuperAdmin }) {
                                 >
                                     🆕 New Bookings ({paymentStats.newBookingsCount})
                                 </Button>
-                                {paymentStats.inquiryCount > 0 && (
-                                    <Button 
-                                        type={paymentFilter === 'INQUIRY' ? 'primary' : 'default'}
-                                        onClick={() => setPaymentFilter('INQUIRY')}
-                                        style={{ borderRadius: 20, fontSize: 12 }}
-                                    >
-                                        📞 Inquiries ({paymentStats.inquiryCount})
-                                    </Button>
-                                )}
                             </div>
 
                             <div style={{ minWidth: 260 }}>

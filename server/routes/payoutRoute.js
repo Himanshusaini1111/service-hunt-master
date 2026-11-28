@@ -5,44 +5,54 @@ const Booking = require("../models/booking");
 const PayoutRequest = require("../models/PayoutRequest");
 const User = require("../models/user");
 const Service = require("../models/service");
+const Helper = require("../models/Helper");
 
 // Helper function to calculate commission & check escrow status (Instant Release for Testing)
 const evaluateBookingEscrow = (booking) => {
-    if (booking.status !== 'completed') {
-        return {
-            isCompleted: false,
-            platformCommission: 0,
-            adminNetEarning: 0,
-            isMatured: false,
-            status: booking.status
-        };
+    const isCompleted = booking.status === 'completed';
+    const bType = String(booking.bookingType || '');
+    const isInquiry = bType === 'Inquari Booking' || bType === 'inquiry' || bType.toLowerCase().includes('inqu') || booking.paymentMethod === 'N/A';
+
+    let total = Number(booking.totalAmount) || 0;
+    if (isInquiry && total === 0) {
+        if (booking.rentperday && Number(booking.rentperday) > 0) {
+            total = Number(booking.rentperday);
+        } else if (booking.adminNetEarning && Number(booking.adminNetEarning) > 0) {
+            total = Number(booking.adminNetEarning) + 200;
+        }
     }
 
-    const total = Number(booking.totalAmount) || 0;
-    const isInquiry = booking.bookingType === 'Inquari Booking' || booking.bookingType === 'inquiry';
-    const commission = booking.platformCommission > 0 
-        ? booking.platformCommission 
-        : (isInquiry ? 200 : Math.round(total * 0.05 * 100) / 100);
-    const netEarning = Math.max(0, total - commission);
+    // Platform charges calculation:
+    // Inquiry: flat ₹200 fee
+    // Automatic or Manual: 5% of total
+    let commission = 0;
+    if (isInquiry) {
+        commission = 200;
+    } else {
+        commission = Math.round(total * 0.05 * 100) / 100;
+    }
+
+    // Remaining Net Amount after cutting charges
+    const netEarning = Math.max(0, Math.round((total - commission) * 100) / 100);
 
     const completedAt = booking.completedAt || booking.updatedAt || booking.createdAt || new Date();
     // Test mode: Immediately mature without waiting 2 days so testing works instantly
     const escrowReleaseDate = booking.escrowReleaseDate || completedAt;
-    const isMatured = true;
+    const isMatured = isCompleted;
 
-    let payoutStatus = booking.payoutStatus || 'available';
-    if (payoutStatus === 'unsettled' || payoutStatus === 'in_escrow') {
+    let payoutStatus = booking.payoutStatus || (isCompleted ? 'available' : 'unsettled');
+    if (isCompleted && (payoutStatus === 'unsettled' || payoutStatus === 'in_escrow')) {
         payoutStatus = 'available';
     }
 
     return {
-        isCompleted: true,
+        isCompleted,
         total,
         commission,
         netEarning,
         completedAt,
         escrowReleaseDate,
-        isMatured: true,
+        isMatured,
         payoutStatus
     };
 };
@@ -55,7 +65,15 @@ router.get("/admin-earnings", async (req, res) => {
             return res.status(400).json({ success: false, message: "User ID is required" });
         }
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        let effectiveUserId = userid;
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
         if (!user) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
@@ -75,12 +93,12 @@ router.get("/admin-earnings", async (req, res) => {
                 ]
             };
         } else if (!isSuperAdmin) {
-            const vendorServices = await Service.find({ vendorId: userid }).select('_id');
+            const vendorServices = await Service.find({ vendorId: effectiveUserId }).select('_id');
             const serviceIds = vendorServices.map(s => s._id.toString());
             filter = {
                 $or: [
                     { serviceid: { $in: serviceIds } },
-                    { vendorId: userid }
+                    { vendorId: effectiveUserId }
                 ]
             };
         }
@@ -149,8 +167,8 @@ router.get("/admin-earnings", async (req, res) => {
             }
 
             const evalData = evaluateBookingEscrow(booking);
-            paymentStats.totalPlatformCharges += evalData.commission;
-            paymentStats.totalNetEarnings += evalData.netEarning;
+            paymentStats.totalPlatformCharges += (Number(evalData.commission) || 0);
+            paymentStats.totalNetEarnings += (Number(evalData.netEarning) || 0);
 
             const bookingItem = {
                 _id: booking._id,
@@ -161,7 +179,7 @@ router.get("/admin-earnings", async (req, res) => {
                 status: booking.status,
                 paymentMethod: method,
                 paymentStatus: booking.paymentStatus || (isInquiry ? 'not_applicable' : 'unpaid'),
-                totalAmount: total,
+                totalAmount: evalData.total,
                 advancePaidAmount: advance,
                 remainingCashAmount: remaining,
                 razorpayPaymentId: booking.razorpayPaymentId,
@@ -176,14 +194,19 @@ router.get("/admin-earnings", async (req, res) => {
 
             allProcessedBookings.push(bookingItem);
 
+            // Sync booking charges to DB if missing or outdated
+            if (!booking.platformCommission || !booking.adminNetEarning || booking.platformCommission !== evalData.commission) {
+                booking.platformCommission = evalData.commission;
+                booking.adminNetEarning = evalData.netEarning;
+                bookingsToUpdate.push(booking.save());
+            }
+
             if (booking.status === 'completed') {
                 grossRevenue += evalData.total;
                 totalCommissionDeducted += evalData.commission;
 
                 // Sync booking fields if missing or changed to available
-                if (!booking.platformCommission || booking.payoutStatus !== evalData.payoutStatus) {
-                    booking.platformCommission = evalData.commission;
-                    booking.adminNetEarning = evalData.netEarning;
+                if (booking.payoutStatus !== evalData.payoutStatus) {
                     booking.completedAt = evalData.completedAt;
                     booking.escrowReleaseDate = evalData.escrowReleaseDate;
                     if (booking.payoutStatus !== 'paid' && booking.payoutStatus !== 'payout_requested') {
@@ -210,6 +233,9 @@ router.get("/admin-earnings", async (req, res) => {
                 });
             }
         }
+
+        paymentStats.totalPlatformCharges = Math.round((Number(paymentStats.totalPlatformCharges) || 0) * 100) / 100;
+        paymentStats.totalNetEarnings = Math.round((Number(paymentStats.totalNetEarnings) || 0) * 100) / 100;
 
         if (bookingsToUpdate.length > 0) {
             await Promise.all(bookingsToUpdate);
@@ -251,18 +277,26 @@ router.post("/request", async (req, res) => {
             return res.status(400).json({ success: false, message: "Valid User ID and positive amount are required" });
         }
 
-        const user = await User.findById(userId);
+        let user = await User.findById(userId);
+        let effectiveUserId = userId;
+        if (!user) {
+            const helper = await Helper.findById(userId);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
         if (!user) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
         // Check available bookings
-        const vendorServices = await Service.find({ vendorId: userId }).select('_id');
+        const vendorServices = await Service.find({ vendorId: effectiveUserId }).select('_id');
         const serviceIds = vendorServices.map(s => s._id.toString());
         const availableBookings = await Booking.find({
             $or: [
                 { serviceid: { $in: serviceIds } },
-                { vendorId: userId }
+                { vendorId: effectiveUserId }
             ],
             status: 'completed',
             payoutStatus: 'available'
@@ -342,7 +376,13 @@ router.post("/update-bank-details", async (req, res) => {
             return res.status(400).json({ success: false, message: "User ID and bank details are required" });
         }
 
-        const user = await User.findById(userId);
+        let user = await User.findById(userId);
+        if (!user) {
+            const helper = await Helper.findById(userId);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+            }
+        }
         if (!user) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
@@ -376,7 +416,13 @@ router.get("/all-requests", async (req, res) => {
             return res.status(400).json({ success: false, message: "User ID required" });
         }
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+            }
+        }
         const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
         if (!isSuperAdmin) {
             return res.status(403).json({ success: false, message: "Access denied: SuperAdmin only" });

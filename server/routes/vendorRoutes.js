@@ -50,9 +50,18 @@ router.get("/profile/:userId", async (req, res) => {
         const { userId } = req.params;
         
         console.log('Fetching vendor profile for userId:', userId);
+
+        let effectiveUserId = userId;
+        const directUser = await User.findById(userId);
+        if (!directUser) {
+            const helperDoc = await Helper.findById(userId);
+            if (helperDoc && helperDoc.vendorId) {
+                effectiveUserId = helperDoc.vendorId;
+            }
+        }
         
         // First try to find in Vendor collection with proper userId linking
-        let vendor = await Vendor.findOne({ userId: userId });
+        let vendor = await Vendor.findOne({ userId: effectiveUserId });
         
         if (vendor) {
             console.log('Found vendor in Vendor collection:', vendor._id);
@@ -61,7 +70,7 @@ router.get("/profile/:userId", async (req, res) => {
             const pathner = await Pathner.findOne({ 
                 $or: [
                     { emailDetails: vendor.email },
-                    { userId: userId }
+                    { userId: effectiveUserId }
                 ]
             });
             
@@ -77,7 +86,7 @@ router.get("/profile/:userId", async (req, res) => {
         }
         
         // If not found in Vendor collection, check if user exists and is admin/vendor
-        const user = await User.findById(userId);
+        const user = await User.findById(effectiveUserId);
         
         if (user && (user.role === 'admin' || user.role === 'vendor')) {
             console.log('User found with role:', user.role);
@@ -373,10 +382,18 @@ router.get("/helpers", async (req, res) => {
         const { userid } = req.query;
         if (!userid) return res.status(400).json({ message: "User ID required" });
 
-        const user = await User.findById(userid);
+        let user = await User.findById(userid);
+        let effectiveUserId = userid;
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
         const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
 
-        const filter = isSuperAdmin ? {} : { vendorId: userid };
+        const filter = isSuperAdmin ? {} : { vendorId: effectiveUserId };
         const helpers = await Helper.find(filter).lean();
         
         return res.status(200).json(helpers || []);

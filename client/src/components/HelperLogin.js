@@ -120,10 +120,10 @@ export function HelperLogin() {
                 // Synchronize currentUser so Navbar and /helperpanel recognize the helper
                 const helperUser = {
                     ...savedUser,
-                    _id: helper._id,
-                    name: helper.name,
-                    email: helper.email,
-                    phone: helper.phone,
+                    _id: savedUser?._id || helper._id,
+                    name: helper.name || savedUser?.name,
+                    email: helper.email || savedUser?.email,
+                    phone: helper.phone || savedUser?.phone,
                     isHelper: true,
                     helperId: helper._id,
                     code: helper.code,
