@@ -7,6 +7,15 @@ const Service = require("../models/service");
 const User = require("../models/user");  // Import User model for role checks
 const Helper = require("../models/Helper");  // Import Helper model if needed
 const admin = require('../firebase-admin'); // Path to your firebase-admin.js
+const { getSuperAdminEmail, isSuperAdminUser, authenticate, requireUser } = require("../middleware/auth");
+const {
+    ESCROW_HOLD_MS,
+    roundCurrency,
+    calculateCommissionAndNet,
+    verifyRazorpaySignature,
+    calculateServerBookingTotal,
+    validatePaymentMethodForService
+} = require("../utils/pricing");
 
 
 // Function to send push notification to users
@@ -33,8 +42,8 @@ async function sendPushNotification(userIds, bookingData) {
                        (typeof bookingData.bookingType === 'string' && bookingData.bookingType.toLowerCase().includes('auto'));
 
         const webpushNotification = {
-            icon: '/icon-192.png',
-            badge: '/icon-192.png',
+            icon: '/logo192.png',
+            badge: '/logo192.png',
             vibrate: isAuto ? [] : [200, 100, 200]
         };
 
@@ -47,6 +56,15 @@ async function sendPushNotification(userIds, bookingData) {
             notification: {
                 title: '📢 New Booking!',
                 body: `${bookingData.service} - ₹${bookingData.totalAmount || 0}`
+            },
+            android: {
+                priority: 'high',
+                notification: {
+                    channelId: isAuto ? 'service_hunt_general' : 'service_hunt_alerts',
+                    sound: isAuto ? 'default' : 'booking',
+                    defaultVibrateTimings: true,
+                    notificationPriority: isAuto ? 'PRIORITY_DEFAULT' : 'PRIORITY_MAX'
+                }
             },
             webpush: {
                 notification: webpushNotification,
@@ -87,25 +105,17 @@ async function sendPushNotification(userIds, bookingData) {
     }
 }
 
-router.post("/bookservice", async (req, res) => {
+router.post("/bookservice", requireUser, async (req, res) => {
     try {
+        const userid = req.user._id.toString();
         const {
             serviceid,
-            totalAmount,
-            userid,
             name,
             phone,
             description,
             service,
-            unit,
-            customUnit,
-            isCountable,
-            isMerged,
-            mergedUnit,
-            quantity,
             fromDate,
             toDate,
-            daysCount,
             selectedDates,
             slots,
             time,
@@ -115,31 +125,99 @@ router.post("/bookservice", async (req, res) => {
             dropAddress,
             returnTrip,
             bookingType,
-            optionalInputs,
-            extraInputs,
-            rentperday,
-            selectedServiceArea,
             paymentMethod,
-            paymentStatus,
-            advancePaidAmount,
-            remainingCashAmount,
             razorpayOrderId,
             razorpayPaymentId,
             razorpaySignature
         } = req.body;
 
         // Validate required fields
-        if (!serviceid || !userid || !name || !phone || !description || !service) {
+        if (!serviceid || !name || !phone || !description || !service) {
             return res.status(400).json({ message: "Missing required fields" });
-        }
-
-        if (bookingType !== 'Inquari Booking' && !totalAmount && totalAmount !== 0) {
-            return res.status(400).json({ message: "Total amount is required for regular bookings" });
         }
 
         const serviceData = await Service.findById(serviceid);
         if (!serviceData) {
             return res.status(404).json({ message: "Service not found" });
+        }
+
+        // Recompute authoritative booking total, unit, optionals, extras, and service area server-side
+        let pricing;
+        try {
+            pricing = calculateServerBookingTotal(serviceData, {
+                ...req.body,
+                bookingType: bookingType || serviceData.bookingType
+            });
+        } catch (pricingErr) {
+            return res.status(pricingErr.statusCode || 400).json({
+                message: pricingErr.message,
+                ...(pricingErr.limitType ? { limitType: pricingErr.limitType } : {})
+            });
+        }
+
+        const effectiveBookingType = pricing.isInquiry ? 'Inquari Booking' : (serviceData.bookingType || bookingType || 'Automatic Booking');
+        const serverTotalAmount = pricing.isInquiry ? 0 : pricing.totalAmount;
+
+        // Validate & derive authoritative payment state server-side (never trust client paymentStatus/amounts)
+        let effectivePaymentMethod = 'N/A';
+        let effectivePaymentStatus = 'not_applicable';
+        let effectiveAdvancePaid = 0;
+        let effectiveRemainingCash = 0;
+        let verifiedOrderId = null;
+        let verifiedPaymentId = null;
+        let verifiedSignature = null;
+
+        if (!pricing.isInquiry) {
+            const methodCheck = validatePaymentMethodForService(serviceData, paymentMethod);
+            if (!methodCheck.valid) {
+                return res.status(400).json({
+                    message: "Selected payment method is not allowed for this service."
+                });
+            }
+            effectivePaymentMethod = methodCheck.method;
+
+            if (effectivePaymentMethod === 'CASH_AFTER_SERVICE') {
+                effectivePaymentStatus = 'unpaid';
+                effectiveAdvancePaid = 0;
+                effectiveRemainingCash = serverTotalAmount;
+            } else {
+                const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+                if (!keySecret) {
+                    return res.status(503).json({
+                        message: "Online payments are not configured on the server."
+                    });
+                }
+                if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+                    return res.status(400).json({
+                        message: "Payment verification details are required for online bookings."
+                    });
+                }
+                const signatureOk = verifyRazorpaySignature({
+                    orderId: razorpayOrderId,
+                    paymentId: razorpayPaymentId,
+                    signature: razorpaySignature,
+                    secret: keySecret
+                });
+                if (!signatureOk) {
+                    return res.status(400).json({
+                        message: "Payment verification failed: Invalid Razorpay signature."
+                    });
+                }
+
+                verifiedOrderId = String(razorpayOrderId);
+                verifiedPaymentId = String(razorpayPaymentId);
+                verifiedSignature = String(razorpaySignature);
+
+                if (effectivePaymentMethod === 'FULL_ONLINE') {
+                    effectivePaymentStatus = 'paid';
+                    effectiveAdvancePaid = serverTotalAmount;
+                    effectiveRemainingCash = 0;
+                } else {
+                    effectivePaymentStatus = 'partial_paid';
+                    effectiveAdvancePaid = roundCurrency(serverTotalAmount * 0.30);
+                    effectiveRemainingCash = Math.max(0, roundCurrency(serverTotalAmount - effectiveAdvancePaid));
+                }
+            }
         }
 
         const vendorId = serviceData.vendorId || serviceData.userid || null;
@@ -192,7 +270,7 @@ router.post("/bookservice", async (req, res) => {
             }
             
             // Check if adding this booking would exceed the limit
-            const requestedQuantity = quantity || 1;
+            const requestedQuantity = pricing.quantity || 1;
             const newTotal = totalBookedQuantity + requestedQuantity;
             
             if (newTotal > allowedMaxQuantity) {
@@ -206,12 +284,12 @@ router.post("/bookservice", async (req, res) => {
                     limitType: 'maxQuantityPerDay'
                 });
             }
-        } else if (allowedMaxQuantity && (quantity || 1) > allowedMaxQuantity) {
+        } else if (allowedMaxQuantity && (pricing.quantity || 1) > allowedMaxQuantity) {
             return res.status(400).json({
                 message: `Maximum allowed quantity for this service is ${allowedMaxQuantity}.`,
                 remainingQuantity: allowedMaxQuantity,
                 totalBooked: 0,
-                requestedQuantity: quantity || 1,
+                requestedQuantity: pricing.quantity || 1,
                 maxQuantityPerDay: allowedMaxQuantity,
                 limitType: 'maxQuantityPerDay'
             });
@@ -293,53 +371,45 @@ router.post("/bookservice", async (req, res) => {
             ? serviceData.assignedHelpers
             : [];
 
-        // Create booking data
+        // Create booking data using strictly server-derived pricing, payment state, and identity
         const bookingData = {
             serviceid,
-            totalAmount: bookingType === 'Inquari Booking' ? 0 : totalAmount,
+            totalAmount: serverTotalAmount,
             userid,
             vendorId: vendorId,
             name,
             phone,
             description,
-            service,
-            unit: unit || serviceData.unit,
-            customUnit: customUnit || serviceData.customUnit,
-            isMerged: isMerged !== undefined ? isMerged : (serviceData.isMerged || false),
-            mergedUnit: mergedUnit || serviceData.mergedUnit || 'per day',
-            isCountable: isCountable !== undefined ? isCountable : serviceData.isCountable,
-            quantity: (isCountable === false || (isCountable === undefined && serviceData.isCountable === false)) ? 1 : (quantity || 1),
-            daysCount: daysCount || 1,
-            rentperday: rentperday || serviceData.rentperday,
+            service: serviceData.name || service,
+            unit: pricing.unit,
+            customUnit: pricing.customUnit,
+            isMerged: pricing.isMerged,
+            mergedUnit: pricing.mergedUnit,
+            isCountable: pricing.isCountable,
+            quantity: pricing.quantity,
+            daysCount: pricing.daysCount,
+            rentperday: pricing.baseRate,
             fromDate: fromDate ? new Date(fromDate) : null,
             toDate: toDate ? new Date(toDate) : null,
             selectedDates: selectedDates || (selectedDateStr ? [selectedDateStr] : []),
             slots: slots || (time ? [{ date: selectedDateStr, slot: time }] : []),
             time: time || 'N/A',
             locationType: locationType || 'Simple',
-            bookingType: bookingType || 'Automatic Booking',
-            optionalInputs: optionalInputs || [],
-            extraInputs: extraInputs || [],
-            status: bookingType === 'Inquari Booking' ? "inquiry" : (serviceAssignedHelpers.length > 0 ? "assigned" : "booked"),
+            bookingType: effectiveBookingType,
+            optionalInputs: pricing.sanitizedOptionals,
+            extraInputs: pricing.sanitizedExtras,
+            status: pricing.isInquiry ? "inquiry" : (serviceAssignedHelpers.length > 0 ? "assigned" : "booked"),
             assignedHelpers: serviceAssignedHelpers,
             useOwn: !!serviceData.useOwn,
             alertIfNoOneAccepts: !!serviceData.alertIfNoOneAccepts,
-            paymentMethod: bookingType === 'Inquari Booking' ? 'N/A' : (paymentMethod || 'CASH_AFTER_SERVICE'),
-            paymentStatus: bookingType === 'Inquari Booking' ? 'not_applicable' : (paymentStatus || 'unpaid'),
-            advancePaidAmount: advancePaidAmount || 0,
-            remainingCashAmount: remainingCashAmount != null ? remainingCashAmount : (bookingType === 'Inquari Booking' ? 0 : (totalAmount || 0)),
-            razorpayOrderId: razorpayOrderId || null,
-            razorpayPaymentId: razorpayPaymentId || null,
-            razorpaySignature: razorpaySignature || null,
-            ...(selectedServiceArea && typeof selectedServiceArea === 'object' ? {
-                selectedServiceArea: {
-                    city: selectedServiceArea.city || '',
-                    state: selectedServiceArea.state || '',
-                    district: selectedServiceArea.district || '',
-                    pincode: selectedServiceArea.pincode != null ? String(selectedServiceArea.pincode) : '',
-                    extraPrice: parseFloat(selectedServiceArea.extraPrice) || 0
-                }
-            } : {})
+            paymentMethod: effectivePaymentMethod,
+            paymentStatus: effectivePaymentStatus,
+            advancePaidAmount: effectiveAdvancePaid,
+            remainingCashAmount: effectiveRemainingCash,
+            razorpayOrderId: verifiedOrderId,
+            razorpayPaymentId: verifiedPaymentId,
+            razorpaySignature: verifiedSignature,
+            ...(pricing.sanitizedServiceArea ? { selectedServiceArea: pricing.sanitizedServiceArea } : {})
         };
 
         // Add location data
@@ -351,11 +421,79 @@ router.post("/bookservice", async (req, res) => {
             bookingData.returnTrip = returnTrip || false;
         }
 
-        // Save booking
-        const newBooking = new Booking(bookingData);
-        await newBooking.save();
+        // Calculate platform commission & admin net earning (Inquiry ₹200 fee only applies when total > 0)
+        const { commission, netEarning } = calculateCommissionAndNet(
+            serverTotalAmount,
+            effectiveBookingType,
+            effectivePaymentMethod
+        );
+        bookingData.platformCommission = commission;
+        bookingData.adminNetEarning = netEarning;
 
-        console.log(`✅ Booking created: ${newBooking._id} for vendor: ${vendorId} (Type: ${bookingType})`);
+        // ============================================
+        // ✅ ATOMICALLY RESERVE TIME SLOT (Prevents concurrent double-booking race condition)
+        // ============================================
+        let reservedSlotInfo = null;
+        if (selectedDateStr && time && !pricing.isInquiry) {
+            // Try adding slot to an existing date entry only if slot isn't already reserved
+            let updatedService = await Service.findOneAndUpdate(
+                {
+                    _id: serviceid,
+                    unavailableDates: {
+                        $elemMatch: { date: selectedDateStr, slots: { $ne: time } }
+                    }
+                },
+                {
+                    $addToSet: { "unavailableDates.$.slots": time }
+                },
+                { new: true }
+            );
+
+            if (!updatedService) {
+                // Otherwise try pushing a brand-new date entry only if date doesn't already exist
+                updatedService = await Service.findOneAndUpdate(
+                    {
+                        _id: serviceid,
+                        "unavailableDates.date": { $ne: selectedDateStr }
+                    },
+                    {
+                        $push: {
+                            unavailableDates: {
+                                date: selectedDateStr,
+                                slots: [time],
+                                fullDay: false
+                            }
+                        }
+                    },
+                    { new: true }
+                );
+            }
+
+            if (!updatedService) {
+                return res.status(409).json({
+                    message: `Sorry, the time slot "${time}" on ${selectedDateStr} was just booked by another user. Please select another time slot.`,
+                    limitType: 'timeSlot'
+                });
+            }
+
+            reservedSlotInfo = { date: selectedDateStr, slot: time };
+        }
+
+        // Save booking (rollback reserved slot if save fails)
+        const newBooking = new Booking(bookingData);
+        try {
+            await newBooking.save();
+        } catch (saveErr) {
+            if (reservedSlotInfo) {
+                await Service.findOneAndUpdate(
+                    { _id: serviceid, "unavailableDates.date": reservedSlotInfo.date },
+                    { $pull: { "unavailableDates.$.slots": reservedSlotInfo.slot } }
+                );
+            }
+            throw saveErr;
+        }
+
+        console.log(`✅ Booking created: ${newBooking._id} for vendor: ${vendorId} (Type: ${effectiveBookingType})`);
 
         // Notify assigned helpers if any
         if (serviceAssignedHelpers.length > 0) {
@@ -372,45 +510,14 @@ router.post("/bookservice", async (req, res) => {
             }
         }
 
-        // ============================================
-        // ✅ UPDATE UNAVAILABLE DATES (ONLY FOR TIME SLOTS, NOT FULL DAYS)
-        // ============================================
-        // We should ONLY mark time slots as unavailable, NOT full days
-        // The quantity and user limits will automatically prevent overbooking
-        if (selectedDateStr && time && bookingType !== 'Inquari Booking') {
-            let unavailableDates = serviceData.unavailableDates || [];
-            
-            const existingDateIndex = unavailableDates.findIndex(d => 
-                moment(d.date).format('YYYY-MM-DD') === selectedDateStr
-            );
-
-            if (existingDateIndex >= 0) {
-                // Add time slot to existing date
-                if (!unavailableDates[existingDateIndex].slots.includes(time)) {
-                    unavailableDates[existingDateIndex].slots.push(time);
-                }
-                // IMPORTANT: DO NOT set fullDay = true
-            } else {
-                // Create new date entry with only this time slot
-                unavailableDates.push({
-                    date: new Date(selectedDateStr),
-                    slots: [time],
-                    fullDay: false  // Always false - we only block specific time slots
-                });
-            }
-
-            await Service.findByIdAndUpdate(serviceid, {
-                unavailableDates: unavailableDates
-            });
-        }
-
         // Send push notifications
+        const configuredSuperAdminEmail = getSuperAdminEmail();
         const adminUsers = await User.find({ 
             $or: [
                 { role: 'admin' },
                 { isAdmin: true },
                 { role: 'superadmin' },
-                { email: 'himanshufa875@gmail.com' }
+                ...(configuredSuperAdminEmail ? [{ email: configuredSuperAdminEmail }] : [])
             ]
         });
 
@@ -440,14 +547,30 @@ router.post("/bookservice", async (req, res) => {
         });
     }
 });
-// Cancel booking
-router.post("/cancelbooking", async (req, res) => {
+// Cancel booking (authenticated customer, owner vendor, assigned helper, or SuperAdmin)
+router.post("/cancelbooking", authenticate, async (req, res) => {
     try {
         const { bookingid, serviceid } = req.body;
 
         const booking = await Booking.findById(bookingid);
         if (!booking) {
             return res.status(404).json({ message: "Booking not found" });
+        }
+
+        let isAuthorized = false;
+        if (req.user) {
+            const currentUserId = req.user._id.toString();
+            const isSuperAdmin = isSuperAdminUser(req.user);
+            const isCustomer = booking.userid && booking.userid.toString() === currentUserId;
+            const isVendor = booking.vendorId && booking.vendorId.toString() === currentUserId;
+            isAuthorized = isSuperAdmin || isCustomer || isVendor;
+        } else if (req.helper) {
+            isAuthorized = Array.isArray(booking.assignedHelpers) &&
+                booking.assignedHelpers.some(h => h.toString() === req.helper._id.toString());
+        }
+
+        if (!isAuthorized) {
+            return res.status(403).json({ message: "Access denied: You are not authorized to cancel this booking." });
         }
 
         const s = String(booking.status || '').trim().toLowerCase();
@@ -507,16 +630,17 @@ router.post("/cancelbooking", async (req, res) => {
 });
 // bookingRoute.js - Corrected version
 // Update the getallbookings endpoint to properly populate assignedHelpers
-router.get("/getallbookings", async (req, res) => {
+router.get("/getallbookings", authenticate, async (req, res) => {
     try {
-        const { userid } = req.query;
-        if (!userid) return res.status(400).json({ message: "User ID required" });
-
-        const user = await User.findById(userid);
-        if (!user) return res.status(404).json({ message: "User not found" });
+        let user = req.user || null;
+        let effectiveUserId = req.user ? req.user._id.toString() : req.helper?.vendorId?.toString();
+        if (!user && req.helper?.vendorId) {
+            user = await User.findById(req.helper.vendorId).select('-password');
+        }
+        if (!user || !effectiveUserId) return res.status(404).json({ message: "User not found" });
 
         // Check roles
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
+        const isSuperAdmin = isSuperAdminUser(user);
         const isAdmin = user?.role === 'admin' || user?.isAdmin;
         const isVendor = user?.role === 'vendor' || user?.isVendor;
 
@@ -527,13 +651,15 @@ router.get("/getallbookings", async (req, res) => {
             filter = {};
         } else if (isAdmin || isVendor) {
             // Regular admins/vendors see only bookings for services they own
-            const vendorServices = await Service.find({ vendorId: userid }).select('_id');
-            const serviceIds = vendorServices.map(service => service._id);
+            const vendorServices = await Service.find({
+                $or: [{ vendorId: effectiveUserId }, { userid: effectiveUserId }]
+            }).select('_id');
+            const serviceIds = vendorServices.map(service => service._id.toString());
             
             filter = { 
                 $or: [
                     { serviceid: { $in: serviceIds } },
-                    { vendorId: userid }
+                    { vendorId: effectiveUserId }
                 ]
             };
         } else {
@@ -557,7 +683,7 @@ router.get("/getallbookings", async (req, res) => {
             })
             .sort({ createdAt: -1 });
             
-        console.log(`Found ${bookings.length} bookings for user ${userid}`);
+        console.log(`Found ${bookings.length} bookings for user ${effectiveUserId}`);
         res.json(bookings);
         
     } catch (error) {
@@ -568,13 +694,10 @@ router.get("/getallbookings", async (req, res) => {
 
 // Update booking status - Only allow if vendor owns the booking
 // Update booking status - More robust version
-router.post("/updatestatus", async (req, res) => {
+router.post("/updatestatus", requireUser, async (req, res) => {
     try {
-        const { bookingId, status, userId } = req.body;
-        const queryUserId = req.query.userid;
-        
-        // Get userId from either body or query
-        const effectiveUserId = userId || queryUserId;
+        const { bookingId, status } = req.body;
+        const effectiveUserId = req.user._id.toString();
         
         if (!bookingId || !status) {
             return res.status(400).json({ 
@@ -582,15 +705,8 @@ router.post("/updatestatus", async (req, res) => {
             });
         }
 
-        if (!effectiveUserId) {
-            return res.status(400).json({ 
-                message: "User ID is required" 
-            });
-        }
+        console.log('Updating booking:', { bookingId, status, effectiveUserId });
 
-        console.log('Updating booking:', { bookingId, status, effectiveUserId }); // Debug log
-
-        // Find the booking
         const booking = await Booking.findById(bookingId);
         if (!booking) {
             return res.status(404).json({ 
@@ -598,51 +714,41 @@ router.post("/updatestatus", async (req, res) => {
             });
         }
 
-        // Find the user
-        const user = await User.findById(effectiveUserId);
-        if (!user) {
-            return res.status(404).json({ 
-                message: "User not found" 
-            });
-        }
+        const isSuperAdmin = isSuperAdminUser(req.user);
 
-        // Check permissions
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && 
-                            (user?.role === 'superadmin' || user?.isAdmin);
-        const isAdmin = user?.role === 'admin' || user?.isAdmin;
-
-        // Allow if super admin OR if user owns the booking's service (is the vendor)
-        if (!isSuperAdmin && !isAdmin) {
-            // For vendors, check if they own the service
+        // Allow if SuperAdmin OR if user owns the booking or its service (checks both vendorId and userid safely)
+        if (!isSuperAdmin) {
             const service = await Service.findById(booking.serviceid);
-            if (!service || service.userid.toString() !== effectiveUserId) {
+            const ownsBooking = booking.vendorId && booking.vendorId.toString() === effectiveUserId;
+            const ownsService = service && (
+                (service.vendorId && service.vendorId.toString() === effectiveUserId) ||
+                (service.userid && service.userid.toString() === effectiveUserId)
+            );
+            if (!ownsBooking && !ownsService) {
                 return res.status(403).json({ 
                     message: "Access denied: You can only manage your own bookings" 
                 });
             }
         }
 
-        // Update the booking status
         booking.status = status;
+
+        const { commission, netEarning } = calculateCommissionAndNet(
+            booking.totalAmount,
+            booking.bookingType,
+            booking.paymentMethod
+        );
+        booking.platformCommission = commission;
+        booking.adminNetEarning = netEarning;
+
         if (status === 'completed') {
             const now = new Date();
-            booking.completedAt = now;
-            // Immediate maturity for testing (bypasses 2-day hold so payout can be tested right away)
-            booking.escrowReleaseDate = now;
+            booking.completedAt = booking.completedAt || now;
+            booking.escrowReleaseDate = booking.escrowReleaseDate || new Date(booking.completedAt.getTime() + ESCROW_HOLD_MS);
 
-            // Platform Commission: Flat ₹200 for Inquiry bookings, 5% of total for standard bookings
-            const total = Number(booking.totalAmount) || 0;
-            const isInquiry = booking.bookingType === 'Inquari Booking' || booking.bookingType === 'inquiry';
-            let commission = 0;
-            if (isInquiry) {
-                commission = 200;
-            } else {
-                commission = Math.round(total * 0.05 * 100) / 100;
-            }
-            booking.platformCommission = commission;
-            booking.adminNetEarning = Math.max(0, total - commission);
             if (booking.payoutStatus !== 'paid' && booking.payoutStatus !== 'payout_requested') {
-                booking.payoutStatus = 'available';
+                const isMatured = Date.now() >= new Date(booking.escrowReleaseDate).getTime();
+                booking.payoutStatus = isMatured ? 'available' : 'in_escrow';
             }
         }
         await booking.save();
@@ -680,10 +786,19 @@ async function sendPushNotificationToHelpers(helperIds, bookingData) {
                 title: '📢 New Work Assigned!',
                 body: `${bookingData.service} - Customer: ${bookingData.customerName}`
             },
+            android: {
+                priority: 'high',
+                notification: {
+                    channelId: 'service_hunt_alerts',
+                    sound: 'booking',
+                    defaultVibrateTimings: true,
+                    notificationPriority: 'PRIORITY_MAX'
+                }
+            },
             webpush: {
                 notification: {
-                    icon: '/icon-192.png',
-                    badge: '/icon-192.png',
+                    icon: '/logo192.png',
+                    badge: '/logo192.png',
                     vibrate: [200, 100, 200],
                     sound: 'default',
                     requireInteraction: true
@@ -720,8 +835,8 @@ async function sendPushNotificationToHelpers(helperIds, bookingData) {
     }
 }
 
-// Assign helpers to booking
-router.post("/assign-helpers", async (req, res) => {
+// Assign helpers to booking (service owner vendor/admin or SuperAdmin only)
+router.post("/assign-helpers", requireUser, async (req, res) => {
     try {
         const { bookingId, helperIds } = req.body;
         console.log('Assigning helpers:', { bookingId, helperIds });
@@ -748,6 +863,13 @@ router.post("/assign-helpers", async (req, res) => {
         if (!serviceVendorId) {
             return res.status(400).json({ 
                 message: "Could not determine vendor for this service" 
+            });
+        }
+
+        // Verify caller owns this service or is SuperAdmin
+        if (!isSuperAdminUser(req.user) && serviceVendorId.toString() !== req.user._id.toString()) {
+            return res.status(403).json({
+                message: "Access denied: You can only assign helpers to your own bookings"
             });
         }
 
@@ -814,13 +936,10 @@ router.post("/assign-helpers", async (req, res) => {
 // Get user bookings
 // Get user bookings - FIXED to populate assignedHelpers
 // bookingRoute.js - Update the getuserbookings endpoint
-router.post("/getuserbookings", async (req, res) => {
+router.post("/getuserbookings", requireUser, async (req, res) => {
     try {
-        const { userid } = req.body;
-        
-        if (!userid) {
-            return res.status(400).json({ message: "User ID is required" });
-        }
+        const callerId = req.user._id.toString();
+        const userid = (isSuperAdminUser(req.user) && req.body.userid) ? String(req.body.userid) : callerId;
 
         const bookings = await Booking.find({ userid: userid })
             .populate({
@@ -867,9 +986,22 @@ router.post("/getuserbookings", async (req, res) => {
 });
 // Get helper's work
 // Get helper's work with complete booking details
-router.get('/helper-work', async (req, res) => {
+router.get('/helper-work', authenticate, async (req, res) => {
     try {
-        const helperId = req.query.helperId;
+        let helperId = req.query.helperId;
+        if (req.helper) {
+            helperId = req.helper._id.toString();
+        } else if (req.user) {
+            if (!helperId) {
+                return res.status(400).json({ success: false, message: 'Helper ID required' });
+            }
+            if (!isSuperAdminUser(req.user)) {
+                const helperDoc = await Helper.findById(helperId).select('vendorId');
+                if (!helperDoc || String(helperDoc.vendorId) !== req.user._id.toString()) {
+                    return res.status(403).json({ success: false, message: 'Access denied' });
+                }
+            }
+        }
         if (!helperId) {
             return res.status(400).json({ 
                 success: false, 
@@ -942,15 +1074,51 @@ router.get('/helper-work', async (req, res) => {
     }
 });
 
-// Update booking status (helper)
-router.put('/update-status', async (req, res) => {
+// Update booking status (assigned helper, owner vendor, or SuperAdmin only)
+router.put('/update-status', authenticate, async (req, res) => {
     try {
         const { bookingId, status } = req.body;
-        const booking = await Booking.findByIdAndUpdate(
-            bookingId,
-            { status },
-            { new: true }
+        if (!bookingId || !status) {
+            return res.status(400).json({ success: false, message: "Booking ID and status are required" });
+        }
+
+        const existingBooking = await Booking.findById(bookingId);
+        if (!existingBooking) {
+            return res.status(404).json({ success: false, message: "Booking not found" });
+        }
+
+        let isAuthorized = false;
+        if (req.user) {
+            const currentUserId = req.user._id.toString();
+            const isVendor = existingBooking.vendorId && existingBooking.vendorId.toString() === currentUserId;
+            isAuthorized = isSuperAdminUser(req.user) || isVendor;
+        } else if (req.helper) {
+            isAuthorized = Array.isArray(existingBooking.assignedHelpers) &&
+                existingBooking.assignedHelpers.some(h => h.toString() === req.helper._id.toString());
+        }
+
+        if (!isAuthorized) {
+            return res.status(403).json({ success: false, message: "Access denied: You are not authorized to update this booking." });
+        }
+
+        const { commission, netEarning } = calculateCommissionAndNet(
+            existingBooking.totalAmount,
+            existingBooking.bookingType,
+            existingBooking.paymentMethod
         );
+        existingBooking.status = status;
+        existingBooking.platformCommission = commission;
+        existingBooking.adminNetEarning = netEarning;
+        if (status === 'completed') {
+            const now = new Date();
+            existingBooking.completedAt = existingBooking.completedAt || now;
+            existingBooking.escrowReleaseDate = existingBooking.escrowReleaseDate || new Date(existingBooking.completedAt.getTime() + ESCROW_HOLD_MS);
+            if (existingBooking.payoutStatus !== 'paid' && existingBooking.payoutStatus !== 'payout_requested') {
+                const isMatured = Date.now() >= new Date(existingBooking.escrowReleaseDate).getTime();
+                existingBooking.payoutStatus = isMatured ? 'available' : 'in_escrow';
+            }
+        }
+        const booking = await existingBooking.save();
         res.json({ success: true, booking });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
@@ -958,21 +1126,18 @@ router.put('/update-status', async (req, res) => {
 });
 
 // bookingRoute.js - Fix the dashboard endpoint
-router.get("/dashboard", async (req, res) => {
+router.get("/dashboard", authenticate, async (req, res) => {
     try {
-        const { userid } = req.query;
-        
-        if (!userid) {
-            return res.status(400).json({ message: "User ID required" });
+        let user = req.user || null;
+        let effectiveUserId = req.user ? req.user._id.toString() : req.helper?.vendorId?.toString();
+        if (!user && req.helper?.vendorId) {
+            user = await User.findById(req.helper.vendorId).select('-password');
         }
-
-        const user = await User.findById(userid);
-        if (!user) {
+        if (!user || !effectiveUserId) {
             return res.status(404).json({ message: "User not found" });
         }
 
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && 
-                            (user?.role === 'superadmin' || user?.isAdmin);
+        const isSuperAdmin = isSuperAdminUser(user);
         const isAdmin = user?.role === 'admin' || user?.isAdmin;
         const isVendor = user?.role === 'vendor' || user?.isVendor;
 
@@ -985,8 +1150,8 @@ router.get("/dashboard", async (req, res) => {
             serviceFilter = {};
         } else if (isAdmin || isVendor) {
             // Regular admin/vendor sees only their own data
-            bookingFilter = { vendorId: userid };
-            serviceFilter = { vendorId: userid };
+            bookingFilter = { vendorId: effectiveUserId };
+            serviceFilter = { vendorId: effectiveUserId };
         } else {
             return res.status(403).json({ message: "Access denied" });
         }
@@ -1040,21 +1205,19 @@ router.get("/dashboard", async (req, res) => {
     }
 });
 
-router.get("/check-new", async (req, res) => {
+router.get("/check-new", authenticate, async (req, res) => {
     try {
-        const { userid, lastCheckedTime } = req.query;
-        
-        if (!userid) {
-            return res.status(400).json({ message: "User ID required" });
+        const { lastCheckedTime } = req.query;
+        let user = req.user || null;
+        let effectiveUserId = req.user ? req.user._id.toString() : req.helper?.vendorId?.toString();
+        if (!user && req.helper?.vendorId) {
+            user = await User.findById(req.helper.vendorId).select('-password');
         }
-
-        const user = await User.findById(userid);
-        if (!user) {
+        if (!user || !effectiveUserId) {
             return res.status(404).json({ message: "User not found" });
         }
 
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && 
-                            (user?.role === 'superadmin' || user?.isAdmin);
+        const isSuperAdmin = isSuperAdminUser(user);
         const isAdmin = user?.role === 'admin' || user?.isAdmin;
         const isVendor = user?.role === 'vendor' || user?.isVendor;
 
@@ -1064,12 +1227,14 @@ router.get("/check-new", async (req, res) => {
         if (isSuperAdmin) {
             filter = {};
         } else if (isAdmin || isVendor) {
-            const vendorServices = await Service.find({ vendorId: userid }).select('_id');
-            const serviceIds = vendorServices.map(service => service._id);
+            const vendorServices = await Service.find({
+                $or: [{ vendorId: effectiveUserId }, { userid: effectiveUserId }]
+            }).select('_id');
+            const serviceIds = vendorServices.map(service => service._id.toString());
             filter = {
                 $or: [
                     { serviceid: { $in: serviceIds } },
-                    { vendorId: userid }
+                    { vendorId: effectiveUserId }
                 ]
             };
         } else {
@@ -1093,7 +1258,7 @@ router.get("/check-new", async (req, res) => {
             .sort({ createdAt: -1 })
             .limit(20);
 
-        console.log(`Found ${newBookings.length} new bookings since ${lastCheckedTime} for user ${userid}`);
+        console.log(`Found ${newBookings.length} new bookings since ${lastCheckedTime} for user ${effectiveUserId}`);
 
         res.json(newBookings);
 
@@ -1106,16 +1271,27 @@ router.get("/check-new", async (req, res) => {
     }
 });
 
-router.get("/check-status", async (req, res) => {
+router.get("/check-status", authenticate, async (req, res) => {
     try {
         const { bookingIds } = req.query;
         if (!bookingIds) return res.json({ activeIds: [] });
         
-        const ids = bookingIds.split(',');
-        const activeBookings = await Booking.find({
+        const ids = bookingIds.split(',').filter(id => mongoose.Types.ObjectId.isValid(id.trim())).map(id => id.trim());
+        if (ids.length === 0) return res.json({ activeIds: [] });
+
+        const filter = {
             _id: { $in: ids },
             status: { $in: ['booked', 'pending', 'inquiry'] }
-        }).select('_id');
+        };
+
+        if (req.user && !isSuperAdminUser(req.user)) {
+            const callerId = req.user._id.toString();
+            filter.$or = [{ vendorId: callerId }, { userid: callerId }];
+        } else if (req.helper) {
+            filter.assignedHelpers = { $in: [req.helper._id] };
+        }
+
+        const activeBookings = await Booking.find(filter).select('_id');
         
         const activeIds = activeBookings.map(b => b._id.toString());
         res.json({ activeIds });

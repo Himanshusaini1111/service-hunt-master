@@ -494,13 +494,23 @@ const handleBooking = async (e) => {
 
   const user = JSON.parse(localStorage.getItem('currentUser'));
   if (!user || !user._id) {
-    Swal.fire('Error', 'You must be logged in to book a service.', 'error');
+    Swal.fire({
+      title: 'Login Required',
+      text: 'Please log in to book a service.',
+      icon: 'warning',
+      confirmButtonText: 'Go to Login'
+    }).then(() => navigate('/login'));
     return;
   }
 
-  if (!showBill) {
-    if (!name || !phone || !description) {
+    if (!showBill) {
+    if (!name.trim() || !phone.trim() || !description.trim()) {
       Swal.fire('Error', 'Please fill all required fields', 'error');
+      return;
+    }
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      Swal.fire('Error', 'Please enter a valid phone number (10 to 15 digits).', 'error');
       return;
     }
 
@@ -660,7 +670,7 @@ const handleBooking = async (e) => {
             : `Your service has been booked! ₹${totalAmount} is payable in cash upon service completion.`,
           icon: 'success',
         }).then(() => {
-          navigate(`/book/${serviceid}`);
+          navigate('/myorders');
         });
       }
       setLoading(false);
@@ -684,7 +694,9 @@ const handleBooking = async (e) => {
     let orderRes;
     try {
       orderRes = await axios.post('/api/payment/create-order', {
-        amount: advanceAmount,
+        serviceId: service._id,
+        paymentMethod: selectedPaymentMethod,
+        bookingPayload: bookingDetails,
         currency: 'INR',
         notes: {
           serviceId: service._id,
@@ -710,8 +722,15 @@ const handleBooking = async (e) => {
 
     const { order, keyId } = orderRes.data;
 
+    if (!keyId) {
+      setLoading(false);
+      setIsProcessingPayment(false);
+      Swal.fire('Payment Configuration Error', 'Razorpay public key is not configured on the server.', 'error');
+      return;
+    }
+
     const rzpOptions = {
-      key: keyId || 'rzp_test_placeholder',
+      key: keyId,
       amount: order.amount,
       currency: order.currency || 'INR',
       name: 'Service Hunt',
@@ -753,7 +772,7 @@ const handleBooking = async (e) => {
                 : `30% deposit of ₹${advanceAmount} paid! Remaining ₹${remainingCash} is payable in cash after service.`,
               icon: 'success'
             }).then(() => {
-              navigate(`/book/${serviceid}`);
+              navigate('/myorders');
             });
           }
         } catch (err) {
@@ -821,7 +840,7 @@ const handleBooking = async (e) => {
   const handleDateSelect = (date) => {
     const dateStr = moment(date).format('YYYY-MM-DD');
 
-    const unavailableDate = service?.unavailableDates?.find(d => d.date === dateStr);
+    const unavailableDate = service?.unavailableDates?.find(d => moment(d.date).format('YYYY-MM-DD') === dateStr);
     if (unavailableDate?.fullDay) {
       Swal.fire('Not Available', 'This date is fully booked', 'warning');
       return;
@@ -887,9 +906,17 @@ const handleBooking = async (e) => {
 
   const handleWhatsApp = () => {
     const message = "Hello, I would like to inquire about the service.";
-    const phoneNumber = service?.phonenumber;
-    if (phoneNumber) {
-      window.open(`https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    const rawPhone = service?.phonenumber;
+    if (rawPhone) {
+      let digits = String(rawPhone).replace(/\D/g, '');
+      if (digits.length === 10) {
+        digits = `91${digits}`;
+      }
+      if (digits.length < 10) {
+        appAlert.warning("Invalid phone number for WhatsApp.");
+        return;
+      }
+      window.open(`https://wa.me/${digits}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
     } else {
       appAlert.warning("Phone number is not available for this service.");
     }
@@ -1004,7 +1031,8 @@ const handleBooking = async (e) => {
               borderRadius: "8px",
               cursor: "pointer",
               background: "white",
-              width: "300px",
+              width: "100%",
+              maxWidth: "300px",
               marginBottom: "10px"
             }}
           >
@@ -1032,7 +1060,7 @@ const handleBooking = async (e) => {
                   s.date === activeDate && s.slot === slot
                 );
                 const isUnavailable = service?.unavailableDates?.some(d =>
-                  d.date === activeDate && d.slots?.includes(slot)
+                  moment(d.date).format('YYYY-MM-DD') === activeDate && d.slots?.includes(slot)
                 );
                 return (
                   <button
@@ -1138,10 +1166,14 @@ const handleBooking = async (e) => {
             <div className="bs-carousel-card">
               <div className="bs-carousel-wrapper">
                 <img
-                  src={service.imageurls[currentIndex]}
+                  src={service.imageurls[currentIndex] || '/logo.png'}
                   className="bs-carousel-image"
                   alt={`Service ${currentIndex + 1}`}
                   loading="lazy"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = '/logo.png';
+                  }}
                 />
 
                 {service.imageurls && service.imageurls.length > 1 && (
@@ -1335,7 +1367,14 @@ const handleBooking = async (e) => {
                 <div className="bs-addons-grid">
                   {service.extraInputs.map((input, index) => (
                     <div key={index} className="bs-addon-card">
-                      {input.image && <img src={input.image} alt={input.name} className="bs-addon-img" />}
+                      {input.image && (
+                        <img
+                          src={input.image}
+                          alt={input.name}
+                          className="bs-addon-img"
+                          onError={(e) => { e.target.style.display = 'none'; }}
+                        />
+                      )}
                       <h5 className="bs-addon-name">{input.name}</h5>
                       <p className="bs-addon-price">
                         ₹{input.price} <span className="bs-addon-unit">{input.unit === 'Other' ? input.customUnit : `/${input.unit}`}</span>
@@ -1491,7 +1530,22 @@ const handleBooking = async (e) => {
 
               {/* Primary Action Buttons */}
               <div className="bs-cta-group">
-                <button className="bs-btn-book" onClick={() => setShowBookingModal(true)}>
+                <button
+                  className="bs-btn-book"
+                  onClick={() => {
+                    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+                    if (!user || !user._id) {
+                      Swal.fire({
+                        title: 'Login Required',
+                        text: 'Please log in to book this service.',
+                        icon: 'warning',
+                        confirmButtonText: 'Go to Login'
+                      }).then(() => navigate('/login'));
+                      return;
+                    }
+                    setShowBookingModal(true);
+                  }}
+                >
                   {bookingType === 'Inquari Booking' ? "Send Inquiry" : "Book Service Now"}
                 </button>
                 <button className="bs-btn-icon-action btn-whatsapp" onClick={handleWhatsApp} title="Chat on WhatsApp">
@@ -1516,7 +1570,7 @@ const handleBooking = async (e) => {
 
      
 {/* ================= BOOKING MODAL ================= */}
-{showBookingModal && (
+{showBookingModal && !showBill && (
   <div
     className="bm-overlay"
     onClick={() => {
@@ -1582,7 +1636,7 @@ const handleBooking = async (e) => {
               <div className="bm-input-wrapper">
   <span className="bm-input-icon">👤</span>
   <input
-    type="textform"
+    type="text"
     className="bm-input"
     value={name}
     onChange={(e) => setName(e.target.value)}
@@ -1605,10 +1659,12 @@ const handleBooking = async (e) => {
                   className="bm-input"
                   value={phone}
                   onChange={(e) =>
-                    setPhone(e.target.value.replace(/\s/g, ""))
+                    setPhone(e.target.value.replace(/[^\d+]/g, "").slice(0, 15))
                   }
+                  minLength={10}
+                  maxLength={15}
                   required
-                  placeholder="Enter your phone number"
+                  placeholder="Enter your phone number (e.g. 9876543210)"
                 />
               </div>
             </div>
@@ -1652,7 +1708,7 @@ const handleBooking = async (e) => {
                     <span className="bm-input-icon">🏠</span>
 
                     <input
-                      type="text form"
+                      type="text"
                       className="bm-input"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
@@ -1830,7 +1886,7 @@ const handleBooking = async (e) => {
                       <div className="bm-return-note">
                         <span className="bm-return-note-icon">ℹ️</span>
                         <span>
-                          Vehicle will return back to <strong>{pickupAddress ? pickupAddress : "pickup location"}</strong> after drop-off. Additional return trip charges may apply.
+                          Vehicle will return back to <strong>{pickupAddress ? pickupAddress : "pickup location"}</strong> after drop-off. Return trip pricing (if applicable) will be confirmed directly with the provider and is not included in the base quote above.
                         </span>
                       </div>
                     )}
@@ -2125,6 +2181,42 @@ const handleBooking = async (e) => {
                 </div>
               )}
 
+              {/* Extra Inputs Breakdown */}
+              {bookingType !== 'Inquari Booking' && (service.extraInputs || []).some((_, index) => addedExtraInputs[index]) && (
+                <div className="bill-section">
+                  <div className="bill-section-title">
+                    <span>Additional Options</span>
+                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>Added options</span>
+                  </div>
+                  <div className="bill-addon-box">
+                    {(service.extraInputs || []).map((input, index) => {
+                      if (!addedExtraInputs[index]) return null;
+                      const inputPrice = Number(input.price) || 0;
+                      const inputUnit = input.unit || '';
+                      let multiplier = 1;
+                      let breakdown = `₹${inputPrice}`;
+                      if (isDayOrLongerUnit(inputUnit)) {
+                        multiplier = daysCount;
+                        breakdown = `₹${inputPrice} × ${daysCount} day${daysCount > 1 ? 's' : ''}`;
+                      } else if (isHourUnit(inputUnit)) {
+                        multiplier = selectedSlots.length || 1;
+                        breakdown = `₹${inputPrice} × ${multiplier} slot${multiplier > 1 ? 's' : ''}`;
+                      }
+                      const itemTotal = inputPrice * multiplier;
+                      return (
+                        <div key={`extra-${index}`} className="bill-addon-item">
+                          <div>
+                            <div className="bill-addon-name">{input.name}</div>
+                            <div className="bill-addon-calc">{breakdown}</div>
+                          </div>
+                          <span className="bill-addon-price">₹{itemTotal}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Pricing Breakdown Card */}
               {bookingType !== 'Inquari Booking' && (
                 <div className="bill-pricing-card">
@@ -2149,8 +2241,8 @@ const handleBooking = async (e) => {
 
                   {isDayOrLongerUnit(effectiveTimeType) && daysCount > 1 && (
                     <div className="bill-pricing-line sub">
-                      <span>× {daysCount} days</span>
-                      <span>₹{effectiveRate * (isMerged && currentUnit?.isCountable !== false ? quantity : 1) * daysCount}</span>
+                      <span>× {daysCount} days{currentUnit?.isCountable !== false && quantity > 1 ? ` (× ${quantity} qty)` : ''}</span>
+                      <span>₹{effectiveRate * (currentUnit?.isCountable !== false ? quantity : 1) * daysCount}</span>
                     </div>
                   )}
 
@@ -2329,6 +2421,7 @@ const handleBooking = async (e) => {
       >
         <Calendar
           onChange={handleDateSelect}
+          minDate={new Date()}
           value={selectedDates.length > 1 ? null : (selectedDates[0] ? new Date(selectedDates[0]) : null)}
           selectRange={false}
           formatMonthYear={(locale, date) => moment(date).format('MMMM YYYY')}
@@ -2350,14 +2443,14 @@ const handleBooking = async (e) => {
           )}
           tileClassName={({ date }) => {
             const dateStr = moment(date).format('YYYY-MM-DD');
-            const unavailableDate = service?.unavailableDates?.find(d => d.date === dateStr);
+            const unavailableDate = service?.unavailableDates?.find(d => moment(d.date).format('YYYY-MM-DD') === dateStr);
             if (unavailableDate?.fullDay) return 'unavailable-date';
             if (selectedDates.includes(dateStr)) return 'selected-date';
             return '';
           }}
           tileDisabled={({ date }) => {
             const dateStr = moment(date).format('YYYY-MM-DD');
-            const unavailableDate = service?.unavailableDates?.find(d => d.date === dateStr && d.fullDay);
+            const unavailableDate = service?.unavailableDates?.find(d => moment(d.date).format('YYYY-MM-DD') === dateStr && d.fullDay);
             return unavailableDate?.fullDay || false;
           }}
         />

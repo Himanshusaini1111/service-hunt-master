@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { playSoundAlert } from './utils/soundAlert';
 import { appAlert } from './utils/appAlert';
+import { isNativeApp } from './utils/apiConfig';
 
 // Your Firebase config from console
 const firebaseConfig = {
@@ -15,17 +16,24 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const messaging = getMessaging(app);
+let messaging = null;
+if (!isNativeApp() && typeof window !== 'undefined') {
+  try {
+    messaging = getMessaging(app);
+  } catch (e) {
+    messaging = null;
+  }
+}
 
 // Request permission and get device token
 export async function requestNotificationPermission(userId, userType) {
     try {
+        if (isNativeApp()) return null;
         if (typeof Notification === 'undefined') return null;
 
         // Request permission
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
-            console.log('Notification permission denied');
             return null;
         }
 
@@ -35,6 +43,7 @@ export async function requestNotificationPermission(userId, userType) {
         });
 
         if (token && userId) {
+            localStorage.setItem('fcmToken', token);
             // Save token to backend
             const response = await fetch('/api/users/save-fcm-token', {
                 method: 'POST',
@@ -48,7 +57,6 @@ export async function requestNotificationPermission(userId, userType) {
             });
             
             if (response.ok) {
-                console.log('✅ FCM Token saved successfully');
             }
         }
         return token;
@@ -66,9 +74,9 @@ function setupGlobalOnMessage() {
     if (isGlobalMessageListenerAttached) return;
     isGlobalMessageListenerAttached = true;
 
+    if (!messaging) return;
     try {
         onMessage(messaging, (payload) => {
-            console.log('📢 Notification received while app open:', payload);
             
             const bookingType = payload.data?.bookingType || '';
             const isAuto = bookingType === 'Automatic Booking' || 
@@ -90,12 +98,11 @@ function setupGlobalOnMessage() {
                 try {
                     new Notification(payload.notification?.title || '📢 Service Alert!', {
                         body: payload.notification?.body || 'A new update has arrived',
-                        icon: '/icon-192.png',
-                        badge: '/icon-192.png',
+                        icon: '/logo192.png',
+                        badge: '/logo192.png',
                         vibrate: isAuto ? [] : [200, 100, 200]
                     });
                 } catch (notifErr) {
-                    console.log('Browser notification error:', notifErr);
                 }
             }
 
@@ -114,7 +121,6 @@ function setupGlobalOnMessage() {
             });
         });
     } catch (err) {
-        console.log('Firebase onMessage setup error:', err);
     }
 }
 

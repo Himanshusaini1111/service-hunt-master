@@ -129,7 +129,9 @@ const LocationSearch = ({ onLocationSelect, onInputChange, onEnter, placeholder 
 
                 {searchQuery && (
                     <button
+                        type="button"
                         onClick={handleClear}
+                        aria-label="Clear location"
                         style={{
                             position: "absolute",
                             right: "15px",

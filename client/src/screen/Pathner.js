@@ -47,7 +47,7 @@ const Pathner = () => {
         };
 
         try {
-            const response = await axios.post('http://localhost:5000/api/pathners', pathnerData);
+            const response = await axios.post('/api/pathners', pathnerData);
             console.log(response.data);
             
             // Show success message

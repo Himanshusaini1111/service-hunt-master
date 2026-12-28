@@ -144,6 +144,11 @@ function PostService() {
 
     async function submitRequirement(e) {
         e.preventDefault();
+        const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+        if (!currentUser?._id) {
+            appAlert.error("Please log in to post a requirement.");
+            return;
+        }
         const requirement = {
             serviceType: selectedSubCategory,
             description,
@@ -151,7 +156,7 @@ function PostService() {
             name,
             address,
             photos,
-            userId: JSON.parse(localStorage.getItem("currentUser"))._id,
+            userId: currentUser._id,
             category: selectedCategory,
             subCategory: selectedSubCategory
         };

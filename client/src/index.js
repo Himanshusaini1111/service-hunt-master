@@ -3,16 +3,31 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+import axios from 'axios';
 import { GoogleOAuthProvider } from '@react-oauth/google';
+import { configureApiDefaults, isNativeApp } from './utils/apiConfig';
 
-// ✅ ADD FIREBASE SERVICE WORKER REGISTRATION HERE
-if ('serviceWorker' in navigator) {
+// Route relative /api and /uploads calls to the live backend when running inside Capacitor
+configureApiDefaults();
+
+// Attach JWT bearer token to axios requests when available (without overriding explicit headers)
+axios.interceptors.request.use((config) => {
+    config.headers = config.headers || {};
+    if (!config.headers.Authorization && !config.headers.authorization) {
+        const token = localStorage.getItem('authToken') || localStorage.getItem('helperToken');
+        if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+    }
+    return config;
+});
+
+// ✅ ADD FIREBASE SERVICE WORKER REGISTRATION HERE (web only; native apps use native push)
+if (!isNativeApp() && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/firebase-messaging-sw.js')
         .then((registration) => {
-            console.log('✅ Firebase SW registered:', registration);
         })
         .catch((error) => {
-            console.log('❌ Firebase SW registration failed:', error);
         });
 }
 

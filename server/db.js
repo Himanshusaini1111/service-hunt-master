@@ -1,7 +1,10 @@
 const mongoose = require("mongoose");
 
-// Try environment variable first, fallback to hardcoded
-const mongoURL = process.env.MONGO_URL || "mongodb+srv://servicehunt:service0987654321@cluster0.u0b3u.mongodb.net/service?retryWrites=true&w=majority";
+const mongoURL = process.env.MONGO_URL;
+
+if (!mongoURL || !mongoURL.trim()) {
+    throw new Error("MONGO_URL environment variable is required. Please configure it in server/.env.");
+}
 
 mongoose.set('strictQuery', true);
 

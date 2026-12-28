@@ -2,15 +2,12 @@ const express = require("express");
 require('dotenv').config();
 const cors = require("cors");
 const path = require("path");
-const http = require('http');
-const socketIo = require('socket.io');
 const dbconfig = require("./db"); // Your database config file
 const serviceRouter = require("./routes/serviceRouter");
 const usersRoute = require("./routes/userRoute");
 const bookingRoute = require("./routes/bookingRoute");
 const pathnerRoute = require("./routes/pathnerRoute.js");
 const requirementRoute = require("./routes/requrementRoute.js");
-const bodyParser = require('body-parser');
 const reviewRoutes = require('./routes/reviewRoutes');
 const commentsRouter = require('./routes/comments');
 const app = express();
@@ -30,7 +27,12 @@ app.use(express.json());
 app.use(cors({
     origin: [
         "http://localhost:3000",
-        "https://service-hunt-master.onrender.com"
+        "https://service-hunt-master.onrender.com",
+        "https://servicehunt.biz",
+        "https://www.servicehunt.biz",
+        "https://localhost",
+        "http://localhost",
+        "capacitor://localhost"
     ],
     credentials: true
 }));

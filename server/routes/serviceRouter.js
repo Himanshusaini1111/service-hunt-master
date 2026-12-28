@@ -4,9 +4,11 @@ const Service = require("../models/service");
 const Vendor = require("../models/vendor");
 const User = require("../models/user");
 const Booking = require("../models/booking");
+const Helper = require("../models/Helper");
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const { isSuperAdminUser, requireUser, authenticate } = require("../middleware/auth");
 
 // Configure multer for file upload
 const storage = multer.diskStorage({
@@ -61,11 +63,19 @@ router.get("/getvisible", async (req, res) => {
         const { userid } = req.query;
         if (!userid) return res.status(400).json({ message: "User ID required" });
 
-        const user = await User.findById(userid);
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
+        let user = await User.findById(userid);
+        let effectiveUserId = userid;
+        if (!user) {
+            const helper = await Helper.findById(userid);
+            if (helper && helper.vendorId) {
+                user = await User.findById(helper.vendorId);
+                effectiveUserId = helper.vendorId;
+            }
+        }
+        const isSuperAdmin = isSuperAdminUser(user);
 
         // Strict filtering: Only show services owned by this user (unless Super Admin)
-        const filter = isSuperAdmin ? {} : { vendorId: userid };
+        const filter = isSuperAdmin ? {} : { vendorId: effectiveUserId };
         const services = await Service.find(filter).populate({
             path: 'assignedHelpers',
             select: 'name phone email skills experience photo'
@@ -77,8 +87,8 @@ router.get("/getvisible", async (req, res) => {
     }
 });
 
-// Upload image endpoint
-router.post('/upload', upload.single('image'), async (req, res) => {
+// Upload image endpoint (authenticated users/helpers only)
+router.post('/upload', authenticate, upload.single('image'), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ message: 'No file uploaded' });
@@ -125,9 +135,9 @@ router.post("/getservicebyid", async (req, res) => {
 
 // routes/serviceRoute.js - Updated addservice endpoint
 
-router.post("/addservice", async (req, res) => {
+router.post("/addservice", requireUser, async (req, res) => {
     try {
-        const { userid } = req.query;
+        const userid = req.user._id.toString();
         const {
             service,
             pricingUnits, // NEW: Array of pricing units
@@ -153,7 +163,10 @@ router.post("/addservice", async (req, res) => {
             locations,
             locationType,
             locationPricing,
-            allowedPaymentMethods
+            allowedPaymentMethods,
+            assignedHelpers,
+            useOwn,
+            alertIfNoOneAccepts
         } = req.body;
 
         // Validate required fields
@@ -300,13 +313,22 @@ router.post("/addservice", async (req, res) => {
         res.status(400).json({ error: error.message, message: error.message });
     }
 });
-// Delete service
-router.delete("/deleteservice/:id", async (req, res) => {
+// Delete service (owner or SuperAdmin only)
+router.delete("/deleteservice/:id", requireUser, async (req, res) => {
     try {
-        const service = await Service.findByIdAndDelete(req.params.id);
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ message: "Invalid service ID" });
+        }
+        const service = await Service.findById(req.params.id);
         if (!service) {
             return res.status(404).json({ message: "Service not found" });
         }
+        const currentUserId = req.user._id.toString();
+        const isOwner = String(service.vendorId) === currentUserId || String(service.userid) === currentUserId;
+        if (!isSuperAdminUser(req.user) && !isOwner) {
+            return res.status(403).json({ message: "Access denied: You can only delete your own services." });
+        }
+        await Service.findByIdAndDelete(req.params.id);
         res.json({ message: "Service deleted successfully" });
     } catch (error) {
         res.status(500).json({ message: "Error deleting service" });
@@ -314,18 +336,15 @@ router.delete("/deleteservice/:id", async (req, res) => {
 });
 
 // Toggle Live Availability for vendor services without touching isVisible
-router.put('/toggleliveavailability', async (req, res) => {
+router.put('/toggleliveavailability', requireUser, async (req, res) => {
     try {
-        const userId = req.query.userid || req.body.userid;
-        if (!userId) {
-            return res.status(400).json({ success: false, message: 'User ID is required' });
-        }
+        const user = req.user;
+        const effectiveUserId = user._id;
+        const isSuperAdmin = isSuperAdminUser(user);
+        const applyToAll = isSuperAdmin && req.body.allVendors === true;
 
-        const user = await User.findById(userId);
-        const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
-
-        const filter = isSuperAdmin ? {} : {
-            $or: [{ vendorId: userId }, { userid: userId }]
+        const filter = applyToAll ? {} : {
+            $or: [{ vendorId: effectiveUserId }, { userid: effectiveUserId }]
         };
 
         const { isLiveAvailable } = req.body;
@@ -347,12 +366,21 @@ router.put('/toggleliveavailability', async (req, res) => {
     }
 });
 
-// Toggle visibility
-router.put('/togglevisibility/:id', async (req, res) => {
+// Toggle visibility (owner or SuperAdmin only)
+router.put('/togglevisibility/:id', requireUser, async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ message: "Invalid service ID" });
+        }
         const service = await Service.findById(req.params.id);
         if (!service) {
             return res.status(404).json({ message: 'Service not found' });
+        }
+
+        const currentUserId = req.user._id.toString();
+        const isOwner = String(service.vendorId) === currentUserId || String(service.userid) === currentUserId;
+        if (!isSuperAdminUser(req.user) && !isOwner) {
+            return res.status(403).json({ message: 'Access denied: You can only modify your own services.' });
         }
 
         service.isVisible = req.body.isVisible !== undefined ? req.body.isVisible : !service.isVisible;
@@ -364,19 +392,29 @@ router.put('/togglevisibility/:id', async (req, res) => {
     }
 });
 
-// Update availability
-router.put("/updateavailability/:id", async (req, res) => {
+// Update availability (owner or SuperAdmin only)
+router.put("/updateavailability/:id", requireUser, async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ message: "Invalid service ID" });
+        }
+        const existingService = await Service.findById(req.params.id);
+        if (!existingService) {
+            return res.status(404).json({ message: "Service not found" });
+        }
+
+        const currentUserId = req.user._id.toString();
+        const isOwner = String(existingService.vendorId) === currentUserId || String(existingService.userid) === currentUserId;
+        if (!isSuperAdminUser(req.user) && !isOwner) {
+            return res.status(403).json({ message: "Access denied: You can only update your own service availability." });
+        }
+
         const { unavailableDates } = req.body;
         const service = await Service.findByIdAndUpdate(
             req.params.id,
             { unavailableDates },
             { new: true }
         );
-        
-        if (!service) {
-            return res.status(404).json({ message: "Service not found" });
-        }
         
         res.json(service);
     } catch (error) {
@@ -399,14 +437,11 @@ async function handleServiceUpdate(req, res) {
             return res.status(404).json({ message: "Service not found" });
         }
 
-        // Verify permissions if userid is provided
-        if (userid && userid !== "undefined" && mongoose.Types.ObjectId.isValid(userid)) {
-            const user = await User.findById(userid);
-            const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
-            const isOwner = String(existingService.vendorId) === String(userid) || String(existingService.userid) === String(userid);
-            if (!isSuperAdmin && !isOwner) {
-                return res.status(403).json({ message: "You are not authorized to edit this service" });
-            }
+        // Verify permissions against authenticated user
+        const currentUserId = req.user._id.toString();
+        const isOwner = String(existingService.vendorId) === currentUserId || String(existingService.userid) === currentUserId;
+        if (!isSuperAdminUser(req.user) && !isOwner) {
+            return res.status(403).json({ message: "You are not authorized to edit this service" });
         }
 
         const {
@@ -436,7 +471,10 @@ async function handleServiceUpdate(req, res) {
             locations,
             locationType,
             locationPricing,
-            allowedPaymentMethods
+            allowedPaymentMethods,
+            assignedHelpers,
+            useOwn,
+            alertIfNoOneAccepts
         } = req.body;
 
         const serviceName = service || name || existingService.name;
@@ -546,6 +584,34 @@ async function handleServiceUpdate(req, res) {
                 : ['CASH_AFTER_SERVICE'];
         }
 
+        // Persist helper assignment & alert settings
+        if (useOwn !== undefined) {
+            existingService.useOwn = Boolean(useOwn);
+        }
+        if (alertIfNoOneAccepts !== undefined) {
+            existingService.alertIfNoOneAccepts = Boolean(alertIfNoOneAccepts);
+        }
+        if (assignedHelpers !== undefined) {
+            if (existingService.useOwn) {
+                existingService.assignedHelpers = [];
+            } else if (Array.isArray(assignedHelpers)) {
+                const validHelperIds = assignedHelpers
+                    .map(h => (typeof h === 'object' && h && h._id ? String(h._id) : String(h)))
+                    .filter(id => mongoose.Types.ObjectId.isValid(id));
+
+                if (validHelperIds.length > 0) {
+                    const helperFilter = { _id: { $in: validHelperIds } };
+                    if (!isSuperAdminUser(req.user)) {
+                        helperFilter.vendorId = String(existingService.vendorId || req.user._id);
+                    }
+                    const ownedHelpers = await Helper.find(helperFilter).select('_id');
+                    existingService.assignedHelpers = ownedHelpers.map(h => h._id);
+                } else {
+                    existingService.assignedHelpers = [];
+                }
+            }
+        }
+
         await existingService.save();
 
         console.log(`✅ Service updated: ${existingService._id} (${existingService.name})`);
@@ -559,8 +625,8 @@ async function handleServiceUpdate(req, res) {
     }
 }
 
-router.put("/editservice/:id", handleServiceUpdate);
-router.put("/update/:id", handleServiceUpdate);
+router.put("/editservice/:id", requireUser, handleServiceUpdate);
+router.put("/update/:id", requireUser, handleServiceUpdate);
 
 // Get service with location pricing details
 router.get("/servicewithpricing/:id", async (req, res) => {
@@ -641,34 +707,54 @@ router.get("/locationpricing/:serviceId", async (req, res) => {
 });
 
 // Vendor endpoints
-router.post("/vendor", async (req, res) => {
+router.post("/vendor", requireUser, async (req, res) => {
     try {
-        const { companyName, image, address } = req.body;
+        const { companyName, image, address, name, email } = req.body;
 
         if (!companyName || !image || !address) {
             return res.status(400).json({ message: "All vendor fields are required" });
         }
 
-        const newVendor = new Vendor({ companyName, image, address });
+        const newVendor = new Vendor({
+            userId: req.user._id,
+            name: (name && name.trim()) || req.user.name,
+            email: (email && email.trim().toLowerCase()) || req.user.email,
+            companyName: companyName.trim(),
+            image,
+            address: address.trim()
+        });
         await newVendor.save();
-        res.status(200).send("Vendor added successfully");
+        res.status(201).json({
+            message: "Vendor added successfully",
+            vendor: newVendor
+        });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        if (error.code === 11000) {
+            return res.status(400).json({ message: "A vendor profile already exists for this user or email." });
+        }
+        res.status(500).json({ error: error.message, message: error.message });
     }
 });
 
-router.put("/vendor/:id", async (req, res) => {
+router.put("/vendor/:id", requireUser, async (req, res) => {
     try {
+        const vendorDoc = await Vendor.findById(req.params.id);
+        if (!vendorDoc) {
+            return res.status(404).json({ message: "Vendor not found" });
+        }
+
+        const currentUserId = req.user._id.toString();
+        const isOwner = vendorDoc.userId && vendorDoc.userId.toString() === currentUserId;
+        if (!isSuperAdminUser(req.user) && !isOwner) {
+            return res.status(403).json({ message: "Access denied: You can only update your own vendor profile." });
+        }
+
         const { companyName, image, address } = req.body;
         const updatedVendor = await Vendor.findByIdAndUpdate(
             req.params.id,
             { companyName, image, address },
             { new: true }
         );
-
-        if (!updatedVendor) {
-            return res.status(404).json({ message: "Vendor not found" });
-        }
 
         res.status(200).json({
             message: "Vendor updated successfully",

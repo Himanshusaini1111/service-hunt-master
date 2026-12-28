@@ -1,10 +1,12 @@
 const express = require("express");
 const router = express.Router();
 const Requirement = require("../models/Requirement");
+const { requireUser } = require("../middleware/auth");
 
-// Route to post a new requirement
-router.post("/", async (req, res) => {
-    const { name, serviceType, description, budget, address, photos, userId, category, subCategory } = req.body;
+// Route to post a new requirement (authenticated users only)
+router.post("/", requireUser, async (req, res) => {
+    const { name, serviceType, description, budget, address, photos, category, subCategory } = req.body;
+    const userId = req.user._id.toString();
 
     try {
         const newRequirement = new Requirement({ name, serviceType, description, budget, address, photos, userId, category, subCategory });

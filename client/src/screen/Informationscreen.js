@@ -17,22 +17,23 @@ const InformationScreen = () => {
         name: '',
         phone: '',
         address: '',
-        date: '',
+        fromdate: fromdate || '',
+        todate: todate || '',
         time: '',
         description: '',
         paymentMethod: '',
-        optionalInputs: '', // Add this field
+        optionalInputs: [],
     });
-    const [loading, setLoading] = useState(false); // Add loading state
+    const [loading, setLoading] = useState(false);
 
     const handleNext = () => {
         if (includePaymentStep && step === 5) {
-            handleBooking();
-            return; // Stop after booking
+            handleBooking(false);
+            return;
         }
         if (!includePaymentStep && step === 4) {
-            appAlert.success('Inquiry submitted successfully!');
-            return; // Stop for inquiry flow
+            handleBooking(true);
+            return;
         }
         setStep((prev) => prev + 1);
     };
@@ -45,33 +46,71 @@ const InformationScreen = () => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };
 
-    const handleBooking = async () => {
+    const handleBooking = async (isInquiry = false) => {
+        const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+        if (!currentUser?._id) {
+            appAlert.error('Please log in to continue.');
+            navigate('/login');
+            return;
+        }
+
+        const serviceId = service?._id || service?.serviceid;
+        const serviceName = service?.name || '';
+        if (!serviceId || !serviceName) {
+            Swal.fire('Error', 'Service details are missing. Please select a service again.', 'error');
+            navigate('/home');
+            return;
+        }
+
+        if (!formData.name.trim() || !formData.phone.trim() || !formData.description.trim()) {
+            Swal.fire('Error', 'Please fill in your name, phone number, and description.', 'error');
+            return;
+        }
+
+        const effectiveFrom = formData.fromdate || fromdate || new Date().toISOString().slice(0, 10);
+        const effectiveTo = formData.todate || todate || effectiveFrom;
+        const start = new Date(effectiveFrom);
+        const end = new Date(effectiveTo);
+        const diffDays = !isNaN(start) && !isNaN(end) && end >= start
+            ? Math.floor((end - start) / (1000 * 60 * 60 * 24)) + 1
+            : (Number(totalDays) || 1);
+        const calculatedTotal = isInquiry ? 0 : (Number(service.rentperday) || 0) * diffDays;
+
         const bookingDetails = {
-            user: JSON.parse(localStorage.getItem('currentUser')) || {}, // Current logged-in user
-            service,
-            fromdate,
-            todate,
-            totalDays,
-            totalAmount: service.rentperday * totalDays, // Calculate total amount
-            name: formData.name,
-            phone: formData.phone,
-            address: formData.address,
-            time: formData.time,
-            description: formData.description,
-            optionalInputs: formData.optionalInputs, // Include this line
+            serviceid: serviceId,
+            userid: currentUser._id,
+            service: serviceName,
+            totalAmount: calculatedTotal,
+            rentperday: Number(service.rentperday) || 0,
+            name: formData.name.trim(),
+            phone: formData.phone.trim(),
+            address: formData.address.trim(),
+            locationType: formData.address.trim() ? 'Simple' : 'No',
+            fromDate: effectiveFrom,
+            toDate: effectiveTo,
+            selectedDates: [effectiveFrom],
+            daysCount: diffDays,
+            time: formData.time || 'N/A',
+            description: formData.description.trim(),
+            bookingType: isInquiry ? 'Inquari Booking' : (service.bookingType || 'Automatic Booking'),
+            optionalInputs: Array.isArray(formData.optionalInputs) ? formData.optionalInputs : [],
         };
 
         try {
-            setLoading(true); // Corrected: setLoading instead of setloading
-            console.log(bookingDetails);
-            const result = await axios.post('/api/bookings/bookservice', bookingDetails);
-            setLoading(false); // Corrected: setLoading instead of setloading
-            Swal.fire('Congrats', 'Your Room has been booked successfully', 'success').then(() => {
-                window.location.href = '/profile';
+            setLoading(true);
+            await axios.post('/api/bookings/bookservice', bookingDetails);
+            Swal.fire(
+                'Congrats',
+                isInquiry ? 'Your inquiry has been submitted successfully' : 'Your service has been booked successfully',
+                'success'
+            ).then(() => {
+                navigate('/myorders');
             });
         } catch (error) {
-            console.log(error.response?.data); // Print full error details
-            Swal.fire('Oops', 'Something went wrong, please try later', 'error');
+            console.log(error.response?.data);
+            Swal.fire('Oops', error.response?.data?.message || 'Something went wrong, please try later', 'error');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -158,7 +197,7 @@ const InformationScreen = () => {
                     />
                     <button onClick={handlePrev}>Back</button>
                     {!includePaymentStep ? (
-                        <button onClick={() => appAlert.success('Inquiry submitted successfully!')}>Send Inquiry</button>
+                        <button onClick={() => handleBooking(true)} disabled={loading}>Send Inquiry</button>
                     ) : (
                         <button onClick={handleNext}>Proceed to Payment</button>
                     )}
@@ -169,7 +208,7 @@ const InformationScreen = () => {
                     <h3>Step 5: Confirm Booking</h3>
                     <h1>Payment will be accepted direct to vendor</h1>
                     <button onClick={handlePrev}>Back</button>
-                    <button onClick={handleBooking}>Book Now</button>
+                    <button onClick={() => handleBooking(false)} disabled={loading}>Book Now</button>
                 </div>
             )}
         </div>

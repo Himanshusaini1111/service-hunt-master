@@ -23,8 +23,8 @@ messaging.onBackgroundMessage((payload) => {
 
     const notificationOptions = {
         body: payload.notification?.body || 'A new booking or assigned work has arrived',
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        icon: '/logo192.png',
+        badge: '/logo192.png',
         vibrate: [250, 100, 250, 100, 250],
         requireInteraction: true,
         tag: 'service-hunt-background-alert',

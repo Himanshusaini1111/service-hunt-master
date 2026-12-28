@@ -363,7 +363,11 @@ const MyOrders = () => {
             standard: { color: "green", icon: <ShoppingOutlined />, text: "Standard" }
         };
 
-        const config = typeConfig[type] || typeConfig.standard;
+        const raw = String(type || '').trim().toLowerCase();
+        let config = typeConfig.standard;
+        if (raw.includes('auto')) config = typeConfig.automatic;
+        else if (raw.includes('manual')) config = typeConfig.manual;
+        else if (raw.includes('inqu')) config = typeConfig.inquiry;
         
         return (
             <Tag color={config.color} icon={config.icon} style={{ margin: 0, borderRadius: '6px', fontWeight: '500' }}>
@@ -382,17 +386,24 @@ const MyOrders = () => {
         const advance = Number(b.advancePaidAmount) || 0;
         const remaining = Number(b.remainingCashAmount) || 0;
 
-        if (status === 'paid' || method === 'FULL_ONLINE') {
+        if (status === 'paid') {
             return (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', background: '#ecfdf5', borderRadius: '16px', border: '1px solid #a7f3d0', color: '#059669', fontSize: '11px', fontWeight: 600 }}>
                     <span>💳 Fully Paid Online (₹{advance || b.totalAmount})</span>
                 </div>
             );
         }
-        if (status === 'partial_paid' || method === 'PARTIAL_30_70') {
+        if (status === 'partial_paid') {
             return (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', background: '#fffbeb', borderRadius: '16px', border: '1px solid #fde68a', color: '#b45309', fontSize: '11px', fontWeight: 600 }}>
                     <span>⚡ 30% Paid (₹{advance}) • ₹{remaining} Cash Due</span>
+                </div>
+            );
+        }
+        if (method === 'FULL_ONLINE' || method === 'PARTIAL_30_70') {
+            return (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', background: '#fef2f2', borderRadius: '16px', border: '1px solid #fecaca', color: '#dc2626', fontSize: '11px', fontWeight: 600 }}>
+                    <span>⏳ Payment Pending / Unpaid (₹{b.totalAmount || remaining || 0} Due)</span>
                 </div>
             );
         }
@@ -467,7 +478,7 @@ const MyOrders = () => {
                             {helper.name || 'Assigned Specialist'}
                         </Text>
                         <Text type="secondary" style={{ fontSize: '12px' }}>
-                            ðŸ“ž {helper.phone || 'N/A'}
+                            📞 {helper.phone || 'N/A'}
                         </Text>
                     </div>
                 </div>

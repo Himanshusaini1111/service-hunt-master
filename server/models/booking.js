@@ -62,6 +62,8 @@ const bookingSchema = new mongoose.Schema({
     dropAddress: { type: String },
     returnTrip: { type: Boolean },
     selectedServiceArea: {
+        locationName: String,
+        locationAddress: String,
         city: String,
         state: String,
         district: String,
@@ -134,6 +136,10 @@ const bookingSchema = new mongoose.Schema({
         type: String,
         enum: ['unsettled', 'in_escrow', 'available', 'payout_requested', 'paid'],
         default: 'unsettled'
+    },
+    payoutReleasedAmount: {
+        type: Number,
+        default: 0
     },
     payoutRequestId: {
         type: mongoose.Schema.Types.ObjectId,

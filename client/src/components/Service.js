@@ -86,13 +86,13 @@ function Service({ service, onClick, isLandingPage = false, bookingArea = null }
                 <div className="sh-compact-media">
                     <Link to={bookUrl} state={bookLinkState}>
                         <img
-                            src={service.imageurls?.[0] || "/placeholder-image.jpg"}
+                            src={service.imageurls?.[0] || "/logo.png"}
                             className="sh-compact-img"
                             alt={service.name || "Service image"}
                             loading="lazy"
                             onError={(e) => {
                                 e.target.onerror = null;
-                                e.target.src = "/placeholder-image.jpg";
+                                e.target.src = "/logo.png";
                             }}
                         />
                     </Link>
@@ -150,13 +150,13 @@ function Service({ service, onClick, isLandingPage = false, bookingArea = null }
                 <div className="sh-service-media">
                     <Link to={bookUrl} state={bookLinkState} className="sh-service-img-link">
                         <img
-                            src={service.imageurls?.[0] || "/placeholder-image.jpg"}
+                            src={service.imageurls?.[0] || "/logo.png"}
                             alt={`${service.name} - ${service.companyname || "Service Provider"}`}
                             className="sh-service-img"
                             loading="lazy"
                             onError={(e) => {
                                 e.target.onerror = null;
-                                e.target.src = "/placeholder-image.jpg";
+                                e.target.src = "/logo.png";
                             }}
                         />
 

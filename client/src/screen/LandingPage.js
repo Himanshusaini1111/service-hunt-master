@@ -20,8 +20,269 @@ import {
     FaArrowRight,
     FaCheckCircle,
     FaShieldAlt,
-    FaBolt
+    FaBolt,
+    FaTools,
+    FaCalendarAlt,
+    FaTicketAlt,
+    FaHeartbeat,
+    FaPlane,
+    FaGraduationCap,
+    FaBuilding,
+    FaCar,
+    FaTruckMoving,
+    FaOm,
+    FaSeedling,
+    FaAmbulance,
+    FaVideo,
+    FaUserNurse,
+    FaLayerGroup,
+    FaChevronDown,
+    FaChevronUp,
+    FaSignInAlt,
+    FaUserPlus
 } from 'react-icons/fa';
+
+const SERVICE_CATEGORIES = [
+    {
+        name: "Home Maintenance & Repair Services",
+        shortLabel: "Home Repair",
+        description: "Keep your home running smoothly with skilled technicians and cleaners.",
+        icon: FaTools,
+        color: "#4f46e5",
+        bg: "#eef2ff",
+        subCategories: [
+            "Plumbing Services",
+            "Electrical Repairs",
+            "Carpentry and Woodwork",
+            "Painting and Wallpapering",
+            "Appliance Repair",
+            "Pest Control",
+            "Roof Repair and Waterproofing",
+            "Flooring and Tile Repair",
+            "HVAC Maintenance",
+            "Home Cleaning",
+            "Furniture Assembly",
+            "Glass and Mirror Repair",
+            "Smart Home Setup"
+        ]
+    },
+    {
+        name: "Event & Party Planning Services",
+        shortLabel: "Events & Party",
+        description: "Full-service planning, decor, catering, and photography for any occasion.",
+        icon: FaCalendarAlt,
+        color: "#db2777",
+        bg: "#fdf2f8",
+        subCategories: [
+            "Wedding Planning",
+            "Birthday Party Planning",
+            "Corporate Event Planning",
+            "Catering Service",
+            "Decor and Theme Setup",
+            "Photography and Videography",
+            "Entertainment",
+            "Venue Booking",
+            "Invitation Design",
+            "Sound and Lighting Setup"
+        ]
+    },
+    {
+        name: "Entertainment & Ticket Booking",
+        shortLabel: "Entertainment",
+        description: "Book movie shows, live concerts, sports events, and park passes.",
+        icon: FaTicketAlt,
+        color: "#7c3aed",
+        bg: "#f5f3ff",
+        subCategories: [
+            "Movie Ticket Booking",
+            "Concert and Show Tickets",
+            "Sports Event Tickets",
+            "Amusement Park Tickets",
+            "Theater and Play Tickets",
+            "Event Passes",
+            "Online Streaming Subscriptions",
+            "Gaming Zone Access"
+        ]
+    },
+    {
+        name: "Health & Wellness Services",
+        shortLabel: "Health & Wellness",
+        description: "Fitness, yoga, therapy, nutrition, and spa care at home or nearby.",
+        icon: FaHeartbeat,
+        color: "#059669",
+        bg: "#ecfdf5",
+        subCategories: [
+            "Gym Memberships",
+            "Yoga and Meditation Classes",
+            "Diet and Nutrition Counseling",
+            "Spa and Massage Services",
+            "Physiotherapy",
+            "Mental Health Counseling",
+            "Home Healthcare",
+            "Personal Training",
+            "Wellness Retreats"
+        ]
+    },
+    {
+        name: "Transportation & Travel Services",
+        shortLabel: "Travel & Cabs",
+        description: "Reliable cabs, rentals, airport pickups, tickets, and tour packages.",
+        icon: FaPlane,
+        color: "#0284c7",
+        bg: "#f0f9ff",
+        subCategories: [
+            "Cab and Taxi Services",
+            "Car Rental",
+            "Airport Transfers",
+            "Bus and Train Ticket Bookings",
+            "Flight Ticket Booking",
+            "Tour Packages",
+            "Bike Rentals"
+        ]
+    },
+    {
+        name: "Education & Skill Development",
+        shortLabel: "Education",
+        description: "Tutors, workshops, test prep, language classes, and career guidance.",
+        icon: FaGraduationCap,
+        color: "#d97706",
+        bg: "#fffbeb",
+        subCategories: [
+            "Online Courses",
+            "Tutoring Services",
+            "Workshops and Webinars",
+            "Certification Programs",
+            "Test Preparation",
+            "Language Classes",
+            "Career Counseling"
+        ]
+    },
+    {
+        name: "Property & Space Rental",
+        shortLabel: "Space Rental",
+        description: "Rent offices, event venues, vacation stays, shops, and furniture.",
+        icon: FaBuilding,
+        color: "#0d9488",
+        bg: "#f0fdfa",
+        subCategories: [
+            "Office Space Rental",
+            "Event Venue Booking",
+            "Vacation Rentals",
+            "Warehouse Rental",
+            "Shop Rental",
+            "Furniture Rental"
+        ]
+    },
+    {
+        name: "Auto & Vehicle Services",
+        shortLabel: "Auto & Vehicle",
+        description: "Detailing, repairs, servicing, towing, tires, and battery replacement.",
+        icon: FaCar,
+        color: "#2563eb",
+        bg: "#eff6ff",
+        subCategories: [
+            "Car Wash and Detailing",
+            "Vehicle Repair",
+            "Towing Services",
+            "Bike Servicing",
+            "Tire Replacement",
+            "Battery Replacement",
+            "Insurance Renewal"
+        ]
+    },
+    {
+        name: "Home Shifting & Moving Services",
+        shortLabel: "Shifting & Moving",
+        description: "Hassle-free packing, relocation, storage, and transport solutions.",
+        icon: FaTruckMoving,
+        color: "#ea580c",
+        bg: "#fff7ed",
+        subCategories: [
+            "Packing and Moving",
+            "Transportation Services",
+            "Packing Material Supply",
+            "Storage Solutions",
+            "Pet Relocation",
+            "International Relocation"
+        ]
+    },
+    {
+        name: "Religious & Pooja Services",
+        shortLabel: "Pooja & Rituals",
+        description: "Experienced pandits, pooja setups, astrology, and religious events.",
+        icon: FaOm,
+        color: "#b45309",
+        bg: "#fef3c7",
+        subCategories: [
+            "Pooja Arrangements",
+            "Temple Visits",
+            "Religious Event Planning",
+            "Astrology Services",
+            "Religious Item Delivery"
+        ]
+    },
+    {
+        name: "Agriculture & Farming Services",
+        shortLabel: "Agriculture",
+        description: "Equipment rentals, crop consulting, irrigation, and skilled farm labor.",
+        icon: FaSeedling,
+        color: "#16a34a",
+        bg: "#f0fdf4",
+        subCategories: [
+            "Farm Equipment Rental",
+            "Crop Consulting",
+            "Organic Farming Supplies",
+            "Irrigation Solutions",
+            "Farm Labor Services"
+        ]
+    },
+    {
+        name: "Emergency & On-Demand Services",
+        shortLabel: "Emergency",
+        description: "Fast-response ambulance, locksmith, plumber, and urgent repairs.",
+        icon: FaAmbulance,
+        color: "#dc2626",
+        bg: "#fef2f2",
+        subCategories: [
+            "Ambulance Services",
+            "Locksmith Services",
+            "Electrician on Call",
+            "Plumber on Call",
+            "Medical Assistance",
+            "Towing Services"
+        ]
+    },
+    {
+        name: "Security & Surveillance Services",
+        shortLabel: "Security",
+        description: "Protect homes and businesses with CCTV, guards, and smart locks.",
+        icon: FaVideo,
+        color: "#475569",
+        bg: "#f1f5f9",
+        subCategories: [
+            "CCTV Installation",
+            "Security Guards",
+            "Alarm Systems",
+            "Smart Locks",
+            "Cybersecurity Services"
+        ]
+    },
+    {
+        name: "Senior Citizen & Special Care Services",
+        shortLabel: "Senior Care",
+        description: "Compassionate nursing, companionship, physiotherapy, and meal care.",
+        icon: FaUserNurse,
+        color: "#9333ea",
+        bg: "#faf5ff",
+        subCategories: [
+            "Home Nursing Care",
+            "Physiotherapy",
+            "Companion Services",
+            "Medical Equipment Rental",
+            "Meal Delivery"
+        ]
+    }
+];
 
 const LandingPage = () => {
     const images = [
@@ -40,12 +301,16 @@ const LandingPage = () => {
     const [locationSearch, setLocationSearch] = useState('');
     const [selectedLocation, setSelectedLocation] = useState(null);
     const [hasLocation, setHasLocation] = useState(false);
+    const [activeExplorerCategory, setActiveExplorerCategory] = useState('all');
+    const [expandedCategories, setExpandedCategories] = useState({});
+    const isLoggedIn = Boolean(localStorage.getItem('currentUser'));
 
     // Filter states
     const [availability, setAvailability] = useState(true);
     const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+    const DEFAULT_MAX_PRICE = 1000000;
     const [selectedDates, setSelectedDates] = useState([]);
-    const [priceRange, setPriceRange] = useState([0, 10000]);
+    const [priceRange, setPriceRange] = useState([0, DEFAULT_MAX_PRICE]);
     const [sortOrder, setSortOrder] = useState("default");
     const [searchResults, setSearchResults] = useState([]); // Store search results before price/availability filters
     const { RangePicker } = DatePicker;
@@ -147,10 +412,12 @@ const LandingPage = () => {
 
     // Check if service is available today
     const isServiceAvailableToday = useCallback((service) => {
+        if (service.isLiveAvailable === false) return false;
+
         const today = moment().format("YYYY-MM-DD");
         if (!service.unavailableDates || service.unavailableDates.length === 0) return true;
 
-        const todayUnavailable = service.unavailableDates.find(d => d.date === today);
+        const todayUnavailable = service.unavailableDates.find(d => moment(d.date).format("YYYY-MM-DD") === today);
         if (!todayUnavailable) return true;
         if (todayUnavailable.fullDay) return false;
         return true;
@@ -160,7 +427,6 @@ const LandingPage = () => {
     const getLocationBasedServices = useCallback((location, services) => {
         if (!location) return services || [];
         const filtered = (services || []).filter(service => isServiceInLocation(service, location));
-        console.log(`Filtered ${filtered.length} services from ${(services || []).length} for location:`, location);
         return filtered;
     }, [isServiceInLocation]);
 
@@ -173,9 +439,25 @@ const LandingPage = () => {
             filtered = filtered.filter(service => isServiceAvailableToday(service));
         }
 
+        // Apply selected date range filter
+        if (Array.isArray(selectedDates) && selectedDates.length === 2 && selectedDates[0] && selectedDates[1]) {
+            const rangeStart = moment(selectedDates[0].toDate ? selectedDates[0].toDate() : selectedDates[0]).startOf('day');
+            const rangeEnd = moment(selectedDates[1].toDate ? selectedDates[1].toDate() : selectedDates[1]).startOf('day');
+            filtered = filtered.filter(service => {
+                if (!Array.isArray(service.unavailableDates) || service.unavailableDates.length === 0) return true;
+                return !service.unavailableDates.some(d => {
+                    if (!d.fullDay) return false;
+                    const uDate = moment(d.date).startOf('day');
+                    return uDate.isValid() && uDate.isBetween(rangeStart, rangeEnd, 'day', '[]');
+                });
+            });
+        }
+
         // Apply price range filter
+        const minPrice = priceRange[0] != null ? priceRange[0] : 0;
+        const maxPrice = priceRange[1] != null ? priceRange[1] : DEFAULT_MAX_PRICE;
         filtered = filtered.filter(
-            s => (Number(s.rentperday) || 0) >= priceRange[0] && (Number(s.rentperday) || 0) <= priceRange[1]
+            s => (Number(s.rentperday) || 0) >= minPrice && (Number(s.rentperday) || 0) <= maxPrice
         );
 
         // Apply sorting
@@ -186,7 +468,7 @@ const LandingPage = () => {
         }
 
         return filtered;
-    }, [availability, priceRange, sortOrder, isServiceAvailableToday]);
+    }, [availability, selectedDates, priceRange, sortOrder, isServiceAvailableToday]);
 
     // Derived filtered services: automatically keeps in sync with searchResults and active filters
     const filteredServices = useMemo(() => {
@@ -200,7 +482,6 @@ const LandingPage = () => {
                 const filtered = getLocationBasedServices(selectedLocation, allServices);
                 setLocationBasedServices(filtered);
                 setHasLocation(true);
-                console.log(`Location selected: ${selectedLocation.display_name || selectedLocation.city || selectedLocation}, Found ${filtered.length} services`);
             } else {
                 setLocationBasedServices(allServices);
                 setHasLocation(false);
@@ -256,7 +537,6 @@ const LandingPage = () => {
                     location: service.location || 'Location not specified'
                 }));
                 setAllServices(validatedData);
-                console.log(`Loaded ${validatedData.length} services`);
 
                 const savedLocation = localStorage.getItem("selectedLocation");
                 if (savedLocation) {
@@ -264,7 +544,6 @@ const LandingPage = () => {
                         const location = JSON.parse(savedLocation);
                         setSelectedLocation(location);
                         setHasLocation(true);
-                        console.log("Loaded saved location:", location);
                     } catch (error) {
                         console.error("Error parsing saved location:", error);
                         setSelectedLocation(null);
@@ -284,7 +563,6 @@ const LandingPage = () => {
 
     // Handle location selection from navbar
     const handleLocationSelect = useCallback((location) => {
-        console.log("Location selected in App:", location);
         setSelectedLocation(location);
 
         if (location) {
@@ -296,7 +574,7 @@ const LandingPage = () => {
             setSearchResults([]);
             // Reset filters
             setAvailability(true);
-            setPriceRange([0, 10000]);
+            setPriceRange([0, DEFAULT_MAX_PRICE]);
             setSortOrder("default");
         } else {
             localStorage.removeItem("selectedLocation");
@@ -310,7 +588,6 @@ const LandingPage = () => {
 
     // Handle search from hero section
     const handleSearch = () => {
-        console.log("Search triggered, searchTerm:", searchTerm, "locationSearch:", locationSearch);
 
         const term = searchTerm.trim();
         const loc = locationSearch.trim();
@@ -333,7 +610,6 @@ const LandingPage = () => {
             results = results.filter(service => isServiceMatchingSearch(service, term));
         }
 
-        console.log(`Search results: ${results.length} services found for term: "${term}" in location: "${targetLocation}"`);
 
         if (loc && !selectedLocation) {
             setSelectedLocation(loc);
@@ -352,7 +628,6 @@ const LandingPage = () => {
 
     // Filter by search term only (for navbar search)
     const filterBySearch = (term) => {
-        console.log("Navbar search triggered, term:", term);
 
         if (!term || term.trim() === "") {
             setShowSearchResults(false);
@@ -363,7 +638,6 @@ const LandingPage = () => {
         const pool = selectedLocation ? locationBasedServices : allServices;
         const results = pool.filter(service => isServiceMatchingSearch(service, term));
 
-        console.log(`Navbar search results: ${results.length} services found for term: ${term}`);
 
         setSearchResults(results);
         setShowSearchResults(true);
@@ -381,7 +655,7 @@ const LandingPage = () => {
         setShowSearchResults(false);
         // Reset filters
         setAvailability(true);
-        setPriceRange([0, 10000]);
+        setPriceRange([0, DEFAULT_MAX_PRICE]);
         setSortOrder("default");
 
         if (window.history.state?.searchActive) {
@@ -392,7 +666,7 @@ const LandingPage = () => {
     // Reset filters
     const resetFilters = () => {
         setSelectedDates([]);
-        setPriceRange([0, 10000]);
+        setPriceRange([0, DEFAULT_MAX_PRICE]);
         setSortOrder("default");
         setAvailability(true);
     };
@@ -403,32 +677,48 @@ const LandingPage = () => {
     };
 
     const handleCategoryClick = (category) => {
-        if (!hasLocation) {
-            appAlert.warning("Please select a location first");
-            return;
-        }
-
         navigate('/home', {
             state: {
                 category: category,
-                location: selectedLocation
+                ...(selectedLocation ? { location: selectedLocation } : {})
             }
         });
     };
 
-    const handleSubCategoryClick = (subCategory) => {
-        if (!hasLocation) {
-            appAlert.warning("Please select a location first");
-            return;
-        }
-
+    const handleSubCategoryClick = (subCategory, parentCategory) => {
         navigate('/home', {
             state: {
                 subCategory: subCategory,
-                location: selectedLocation
+                ...(parentCategory ? { category: parentCategory } : {}),
+                ...(selectedLocation ? { location: selectedLocation } : {})
             }
         });
     };
+
+    const toggleCategoryExpand = (categoryName) => {
+        setExpandedCategories(prev => ({
+            ...prev,
+            [categoryName]: !prev[categoryName]
+        }));
+    };
+
+    const openNavbarLocationPicker = () => {
+        const locationBtn = document.querySelector('.sh-location-pill') || document.querySelector('.location-toggle-btn');
+        if (locationBtn) {
+            locationBtn.click();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => {
+                appAlert.info("Please click on the location button in the top navbar to select your location");
+            }, 400);
+        }
+    };
+
+    const visibleExplorerCategories = useMemo(() => {
+        if (activeExplorerCategory === 'all') return SERVICE_CATEGORIES;
+        return SERVICE_CATEGORIES.filter(cat => cat.name === activeExplorerCategory);
+    }, [activeExplorerCategory]);
 
     // Handle browser back/forward buttons
     useEffect(() => {
@@ -438,7 +728,7 @@ const LandingPage = () => {
             setSearchTerm('');
             setLocationSearch('');
             setAvailability(true);
-            setPriceRange([0, 10000]);
+            setPriceRange([0, DEFAULT_MAX_PRICE]);
             setSortOrder("default");
         };
 
@@ -699,6 +989,11 @@ const LandingPage = () => {
                                                                     src={imageUrl}
                                                                     alt={buttonText}
                                                                     className="lp-category-img"
+                                                                    loading="lazy"
+                                                                    onError={(e) => {
+                                                                        e.target.onerror = null;
+                                                                        e.target.src = '/logo.png';
+                                                                    }}
                                                                 />
                                                             </div>
                                                             <button
@@ -783,6 +1078,11 @@ const LandingPage = () => {
                                                                                 src={imageUrls[(boxIndex * 4 + innerIndex) % imageUrls.length]}
                                                                                 alt={subText}
                                                                                 className="lp-subitem-img"
+                                                                                loading="lazy"
+                                                                                onError={(e) => {
+                                                                                    e.target.onerror = null;
+                                                                                    e.target.src = '/logo.png';
+                                                                                }}
                                                                             />
                                                                         </div>
                                                                         <button
@@ -832,6 +1132,11 @@ const LandingPage = () => {
                                                                 src={imageUrls[index % imageUrls.length]}
                                                                 alt={travelTitle}
                                                                 className="lp-travel-img"
+                                                                loading="lazy"
+                                                                onError={(e) => {
+                                                                    e.target.onerror = null;
+                                                                    e.target.src = '/logo.png';
+                                                                }}
                                                             />
                                                         </div>
                                                         <div className="lp-travel-title-box">
@@ -849,35 +1154,184 @@ const LandingPage = () => {
                             )}
                         </>
                     ) : (
-                        /* Prompt to select location when not chosen */
-                        <div className="lp-empty-state">
-                            <div className="lp-empty-icon-wrap orange">
-                                <FaMapMarkerAlt />
+                        <>
+                            {/* Compact Location & Guest Login/Register Banner */}
+                            <div className="lp-location-cta-banner">
+                                <div className="lp-location-cta-inner">
+                                    <div className="lp-location-cta-info">
+                                        <div className="lp-location-cta-icon">
+                                            <FaMapMarkerAlt />
+                                        </div>
+                                        <div>
+                                            <h3 className="lp-location-cta-title">
+                                                {isLoggedIn ? "Select Your Location" : "Explore Services — No Login Required"}
+                                            </h3>
+                                            <p className="lp-location-cta-desc">
+                                                {isLoggedIn
+                                                    ? "Choose your location to view local providers, pricing, and instant availability near you."
+                                                    : "Browse all categories and subcategories below to see what Service Hunt offers. Select a location or sign in to book nearby professionals."}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="lp-location-cta-actions">
+                                        <button
+                                            type="button"
+                                            className="lp-cta-btn orange"
+                                            onClick={openNavbarLocationPicker}
+                                        >
+                                            <FaMapMarkerAlt />
+                                            <span>Choose Location</span>
+                                        </button>
+                                        {!isLoggedIn && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className="lp-cta-btn outline"
+                                                    onClick={() => navigate('/login')}
+                                                >
+                                                    <FaSignInAlt />
+                                                    <span>Login</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="lp-cta-btn primary"
+                                                    onClick={() => navigate('/register')}
+                                                >
+                                                    <FaUserPlus />
+                                                    <span>Register</span>
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                            <h3 className="lp-empty-title">Select Your Location</h3>
-                            <p className="lp-empty-desc">
-                                Please choose your location to discover verified services and professionals near you.
-                            </p>
-                            <button
-                                type="button"
-                                className="lp-empty-btn orange"
-                                onClick={() => {
-                                    const locationBtn = document.querySelector('.sh-location-pill') || document.querySelector('.location-toggle-btn');
-                                    if (locationBtn) {
-                                        locationBtn.click();
-                                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                                    } else {
-                                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                                        setTimeout(() => {
-                                            appAlert.info("Please click on the location button in the top navbar to select your location");
-                                        }, 400);
-                                    }
-                                }}
-                            >
-                                <FaMapMarkerAlt />
-                                <span>Choose Location</span>
-                            </button>
-                        </div>
+
+                            {/* Public Categories & Subcategories Explorer */}
+                            <section className="lp-explorer-section" id="explore-categories">
+                                <div className="lp-explorer-inner">
+                                    <div className="lp-explorer-header">
+                                        <div className="lp-explorer-badge">
+                                            <FaLayerGroup /> What We Offer
+                                        </div>
+                                        <h2 className="lp-explorer-title">
+                                            Browse Service Categories &amp; Subcategories
+                                        </h2>
+                                        <p className="lp-explorer-sub">
+                                            From home repairs and event planning to travel, wellness, and emergency help — explore everything you can book on Service Hunt.
+                                        </p>
+                                    </div>
+
+                                    {/* Quick Category Filter Pills */}
+                                    <div className="lp-explorer-filter-bar" role="tablist" aria-label="Filter service categories">
+                                        <button
+                                            type="button"
+                                            className={`lp-explorer-pill ${activeExplorerCategory === 'all' ? 'active' : ''}`}
+                                            onClick={() => setActiveExplorerCategory('all')}
+                                        >
+                                            <FaLayerGroup style={{ fontSize: '0.75rem' }} />
+                                            <span>All ({SERVICE_CATEGORIES.length})</span>
+                                        </button>
+                                        {SERVICE_CATEGORIES.map((cat) => {
+                                            const CatIcon = cat.icon;
+                                            return (
+                                                <button
+                                                    key={cat.name}
+                                                    type="button"
+                                                    className={`lp-explorer-pill ${activeExplorerCategory === cat.name ? 'active' : ''}`}
+                                                    onClick={() => setActiveExplorerCategory(cat.name)}
+                                                >
+                                                    <CatIcon style={{ fontSize: '0.78rem' }} />
+                                                    <span>{cat.shortLabel}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Category Cards with Subcategories */}
+                                    <div className={`lp-explorer-grid ${visibleExplorerCategories.length === 1 ? 'single' : ''}`}>
+                                        {visibleExplorerCategories.map((cat) => {
+                                            const CatIcon = cat.icon;
+                                            const isExpanded = activeExplorerCategory !== 'all' || Boolean(expandedCategories[cat.name]);
+                                            const previewLimit = 6;
+                                            const subItems = isExpanded ? cat.subCategories : cat.subCategories.slice(0, previewLimit);
+                                            const remainingCount = cat.subCategories.length - previewLimit;
+
+                                            return (
+                                                <div key={cat.name} className="lp-explorer-card">
+                                                    <div className="lp-explorer-card-head">
+                                                        <div
+                                                            className="lp-explorer-icon-box"
+                                                            style={{ backgroundColor: cat.bg, color: cat.color }}
+                                                        >
+                                                            <CatIcon />
+                                                        </div>
+                                                        <div className="lp-explorer-card-meta">
+                                                            <h3
+                                                                className="lp-explorer-card-title"
+                                                                onClick={() => handleCategoryClick(cat.name)}
+                                                            >
+                                                                {cat.name}
+                                                            </h3>
+                                                            <span className="lp-explorer-count">
+                                                                {cat.subCategories.length} subcategories
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <p className="lp-explorer-card-desc">{cat.description}</p>
+
+                                                    <div className="lp-explorer-sublist">
+                                                        {subItems.map((sub) => (
+                                                            <button
+                                                                key={sub}
+                                                                type="button"
+                                                                className="lp-explorer-subchip"
+                                                                onClick={() => handleSubCategoryClick(sub, cat.name)}
+                                                            >
+                                                                {sub}
+                                                            </button>
+                                                        ))}
+                                                        {activeExplorerCategory === 'all' && remainingCount > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                className="lp-explorer-more-btn"
+                                                                onClick={() => toggleCategoryExpand(cat.name)}
+                                                            >
+                                                                {isExpanded ? (
+                                                                    <>
+                                                                        <span>Show less</span>
+                                                                        <FaChevronUp style={{ fontSize: '0.65rem' }} />
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <span>+{remainingCount} more</span>
+                                                                        <FaChevronDown style={{ fontSize: '0.65rem' }} />
+                                                                    </>
+                                                                )}
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="lp-explorer-card-footer">
+                                                        <button
+                                                            type="button"
+                                                            className="lp-explorer-browse-btn"
+                                                            onClick={() => handleCategoryClick(cat.name)}
+                                                        >
+                                                            <span>Explore category</span>
+                                                            <FaArrowRight style={{ fontSize: '0.75rem' }} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </section>
+
+                            {/* About Component */}
+                            <About />
+                        </>
                     )}
                 </>
             )}

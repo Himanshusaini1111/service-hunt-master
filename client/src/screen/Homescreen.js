@@ -34,8 +34,9 @@ function Homescreen() {
     const [subCategory, setSubCategory] = useState("");
     const [availability, setAvailability] = useState(true);
     const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+    const DEFAULT_MAX_PRICE = 1000000;
     const [selectedDates, setSelectedDates] = useState([]);
-    const [priceRange, setPriceRange] = useState([0, 10000]);
+    const [priceRange, setPriceRange] = useState([0, DEFAULT_MAX_PRICE]);
     const [sortOrder, setSortOrder] = useState("default");
 
     const navigate = useNavigate();
@@ -45,10 +46,6 @@ function Homescreen() {
     // Check if service is available at location using locationPricing
     const isServiceInLocation = useCallback((service, userLocation) => {
         if (!userLocation) return true;
-
-        if (!service.locationPricing || service.locationPricing.length === 0) {
-            return false;
-        }
 
         let userLocationLower = '';
         if (typeof userLocation === 'string') {
@@ -62,6 +59,16 @@ function Homescreen() {
         }
 
         const userCity = userLocationLower.split(',')[0].trim();
+
+        if (!service.locationPricing || service.locationPricing.length === 0) {
+            // Fallback to service address/locations when locationPricing is not configured
+            const addressMatch = (service.address || "").toLowerCase().includes(userCity);
+            const locArrayMatch = Array.isArray(service.locations) && service.locations.some(loc =>
+                loc && !['simple', 'rental', 'no'].includes(String(loc).toLowerCase()) &&
+                String(loc).toLowerCase().includes(userCity)
+            );
+            return addressMatch || locArrayMatch || !service.address;
+        }
 
         const isAvailable = service.locationPricing.some(locationPrice => {
             const locationName = (locationPrice.locationName || "").toLowerCase();
@@ -155,7 +162,7 @@ function Homescreen() {
         const today = moment().format("YYYY-MM-DD");
         if (!service.unavailableDates || service.unavailableDates.length === 0) return true;
 
-        const todayUnavailable = service.unavailableDates.find(d => d.date === today);
+        const todayUnavailable = service.unavailableDates.find(d => moment(d.date).format("YYYY-MM-DD") === today);
         if (!todayUnavailable) return true;
         if (todayUnavailable.fullDay) return false;
         return true;
@@ -180,6 +187,20 @@ function Homescreen() {
             filtered = filtered.filter(service => isServiceAvailableToday(service));
         }
 
+        // Apply selected date range filter
+        if (Array.isArray(selectedDates) && selectedDates.length === 2 && selectedDates[0] && selectedDates[1]) {
+            const rangeStart = moment(selectedDates[0].toDate ? selectedDates[0].toDate() : selectedDates[0]).startOf('day');
+            const rangeEnd = moment(selectedDates[1].toDate ? selectedDates[1].toDate() : selectedDates[1]).startOf('day');
+            filtered = filtered.filter(service => {
+                if (!Array.isArray(service.unavailableDates) || service.unavailableDates.length === 0) return true;
+                return !service.unavailableDates.some(d => {
+                    if (!d.fullDay) return false;
+                    const uDate = moment(d.date).startOf('day');
+                    return uDate.isValid() && uDate.isBetween(rangeStart, rangeEnd, 'day', '[]');
+                });
+            });
+        }
+
         // Apply category filter
         if (category !== "all") {
             filtered = filtered.filter(s => s.category === category);
@@ -199,7 +220,7 @@ function Homescreen() {
 
         // Apply price range filter
         filtered = filtered.filter(
-            s => s.rentperday >= priceRange[0] && s.rentperday <= priceRange[1]
+            s => (Number(s.rentperday) || 0) >= priceRange[0] && (Number(s.rentperday) || 0) <= priceRange[1]
         );
 
         // Apply sorting
@@ -210,7 +231,7 @@ function Homescreen() {
         }
 
         setServices(filtered);
-    }, [allServices, location, category, subCategory, searchKey, availability, priceRange, sortOrder, isServiceInLocation, isServiceAvailableToday]);
+    }, [allServices, location, category, subCategory, searchKey, availability, selectedDates, priceRange, sortOrder, isServiceInLocation, isServiceAvailableToday]);
 
     // Dynamic list of categories for the top pill strip
     const availableCategories = useMemo(() => {
@@ -221,13 +242,13 @@ function Homescreen() {
         return ["all", ...Array.from(set)];
     }, [allServices]);
 
-    const handleServiceClick = (id) => navigate(`/booking/${id}`);
+    const handleServiceClick = (id) => navigate(`/book/${id}`);
 
     const applyFilters = () => setIsFilterModalVisible(false);
 
     const resetFilters = () => {
         setSelectedDates([]);
-        setPriceRange([0, 10000]);
+        setPriceRange([0, DEFAULT_MAX_PRICE]);
         setSortOrder("default");
         setSearchKey("");
         setSubCategory("");
@@ -410,7 +431,7 @@ function Homescreen() {
                             <InputNumber
                                 min={priceRange[0]}
                                 value={priceRange[1]}
-                                onChange={(v) => setPriceRange([priceRange[0], v || 10000])}
+                                onChange={(v) => setPriceRange([priceRange[0], v != null ? v : DEFAULT_MAX_PRICE])}
                                 placeholder="Max"
                                 style={{ width: "50%", borderRadius: "10px" }}
                             />
@@ -457,7 +478,7 @@ function Homescreen() {
                     </div>
 
                     {/* Active filter badges */}
-                    {(category !== "all" || subCategory || searchKey || location || priceRange[0] > 0 || priceRange[1] < 10000) && (
+                    {(category !== "all" || subCategory || searchKey || location || priceRange[0] > 0 || priceRange[1] < DEFAULT_MAX_PRICE) && (
                         <div className="hs-active-filter-chips">
                             {category !== "all" && (
                                 <span className="hs-chip">
@@ -483,10 +504,10 @@ function Homescreen() {
                                     <FaTimes className="hs-chip-clear" onClick={clearLocationFilter} />
                                 </span>
                             )}
-                            {(priceRange[0] > 0 || priceRange[1] < 10000) && (
+                            {(priceRange[0] > 0 || priceRange[1] < DEFAULT_MAX_PRICE) && (
                                 <span className="hs-chip">
                                     ₹{priceRange[0]} - ₹{priceRange[1]}
-                                    <FaTimes className="hs-chip-clear" onClick={() => setPriceRange([0, 10000])} />
+                                    <FaTimes className="hs-chip-clear" onClick={() => setPriceRange([0, DEFAULT_MAX_PRICE])} />
                                 </span>
                             )}
                         </div>
@@ -582,7 +603,7 @@ function Homescreen() {
                             <InputNumber
                                 min={priceRange[0]}
                                 value={priceRange[1]}
-                                onChange={(v) => setPriceRange([priceRange[0], v || 10000])}
+                                onChange={(v) => setPriceRange([priceRange[0], v != null ? v : DEFAULT_MAX_PRICE])}
                                 placeholder="Max"
                                 style={{ width: "50%" }}
                             />

@@ -25,17 +25,22 @@ function VendorServices() {
             setLoading(true);
 
             try {
-                // Fetch vendor details
-                const vendorResponse = await axios.get(`http://localhost:3000/api/vendor/${vendorId}`);
+                // Fetch vendor details via relative API path
+                const vendorResponse = await axios.get(`/api/vendor/${vendorId}`);
                 setVendor(vendorResponse.data);
 
                 const { data } = await axios.get("/api/service/getallservices");
-                setServices(data);
-                // Filter services by vendorId
-
-                setServices(data);
+                const vendorUserId = vendorResponse.data?.userId || vendorId;
+                const filteredServices = (Array.isArray(data) ? data : []).filter(
+                    (s) =>
+                        String(s.vendorId) === String(vendorId) ||
+                        String(s.vendorId) === String(vendorUserId) ||
+                        String(s.userid) === String(vendorId) ||
+                        String(s.userid) === String(vendorUserId)
+                );
+                setServices(filteredServices);
             } catch (err) {
-                setError(err.message);
+                setError(err.response?.data?.message || err.message);
             } finally {
                 setLoading(false);
             }
@@ -54,7 +59,7 @@ function VendorServices() {
     }
 
     const handleServiceClick = (serviceId) => {
-        navigate(`/booking/${serviceId}`); // Navigate without fromdate and todate
+        navigate(`/book/${serviceId}`);
     };
 
     // Display vendor details and services

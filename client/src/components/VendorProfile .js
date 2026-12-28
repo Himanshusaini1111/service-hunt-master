@@ -4,6 +4,7 @@ import { UserOutlined, EditOutlined, CameraOutlined, StarFilled, ShopOutlined, P
 import axios from "axios";
 import Loader from "../components/Loader";
 import Error from "../components/Error";
+import "./VendorProfile.css";
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -108,7 +109,11 @@ export function VendorProfile({ userId }) {
     // Handle profile image upload
     const handleImageUpload = async (info) => {
         if (info.file.status === 'done') {
-            const imageUrl = info.file.response.url;
+            const imageUrl = info.file.response?.imageUrl || info.file.response?.url;
+            if (!imageUrl) {
+                message.error('Upload succeeded but image URL was missing');
+                return;
+            }
             try {
                 await axios.put(`/api/vendor/update/${vendorProfile._id}`, {
                     profileImage: imageUrl
@@ -118,6 +123,8 @@ export function VendorProfile({ userId }) {
             } catch (error) {
                 message.error('Failed to update profile image');
             }
+        } else if (info.file.status === 'error') {
+            message.error('Failed to upload image');
         }
     };
 
@@ -175,8 +182,12 @@ export function VendorProfile({ userId }) {
                                 </div>
                             )}
                             <Upload
-                                name="avatar"
-                                action="/api/upload"
+                                name="image"
+                                action="/api/service/upload"
+                                headers={(() => {
+                                    const token = localStorage.getItem('authToken') || localStorage.getItem('helperToken');
+                                    return token ? { Authorization: `Bearer ${token}` } : {};
+                                })()}
                                 showUploadList={false}
                                 onChange={handleImageUpload}
                                 className="avatar-upload"
@@ -268,11 +279,13 @@ export function VendorProfile({ userId }) {
                             <div className="pathner-info-item">
                                 <div className="pathner-label">Application Date</div>
                                 <div className="pathner-value">
-                                    {new Date(vendorProfile.pathnerDetails.createdAt).toLocaleDateString('en-IN', {
-                                        day: 'numeric',
-                                        month: 'long',
-                                        year: 'numeric'
-                                    })}
+                                    {vendorProfile.pathnerDetails.createdAt && !isNaN(new Date(vendorProfile.pathnerDetails.createdAt).getTime())
+                                        ? new Date(vendorProfile.pathnerDetails.createdAt).toLocaleDateString('en-IN', {
+                                            day: 'numeric',
+                                            month: 'long',
+                                            year: 'numeric'
+                                        })
+                                        : 'N/A'}
                                 </div>
                             </div>
                         </Col>
@@ -431,368 +444,6 @@ export function VendorProfile({ userId }) {
                     </Form.Item>
                 </Form>
             </Modal>
-
-            <style jsx>{`
-                .vendor-profile-container {
-                    padding: 20px;
-                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    min-height: 100vh;
-                    animation: fadeIn 0.5s ease-in;
-                }
-
-                @keyframes fadeIn {
-                    from { opacity: 0; transform: translateY(20px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-
-                /* Path Header Styles */
-                .profile-path-header {
-                    background: white;
-                    border-radius: 12px;
-                    padding: 15px 20px;
-                    margin-bottom: 20px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-                }
-
-                .path-container {
-                    display: flex;
-                    align-items: center;
-                    flex-wrap: wrap;
-                    gap: 8px;
-                }
-
-                .path-item {
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                    padding: 6px 12px;
-                    border-radius: 20px;
-                    background: #f8f9fa;
-                    color: #666;
-                    transition: all 0.3s ease;
-                    cursor: default;
-                }
-
-                .path-item.active {
-                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    color: white;
-                }
-
-                .path-icon {
-                    font-size: 16px;
-                }
-
-                .path-text {
-                    font-size: 14px;
-                    font-weight: 500;
-                }
-
-                .path-separator {
-                    color: #999;
-                    font-size: 18px;
-                    font-weight: 300;
-                }
-
-                /* Profile Header Styles */
-                .profile-header {
-                    background: white;
-                    border-radius: 20px;
-                    margin-bottom: 24px;
-                    padding: 30px;
-                    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-                    position: relative;
-                    overflow: hidden;
-                }
-
-                .profile-header::before {
-                    content: '';
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    height: 150px;
-                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    opacity: 0.1;
-                }
-
-                .profile-avatar-wrapper {
-                    display: flex;
-                    align-items: center;
-                    gap: 30px;
-                    flex-wrap: wrap;
-                    position: relative;
-                }
-
-                .profile-avatar {
-                    position: relative;
-                    width: 130px;
-                    height: 130px;
-                }
-
-                .avatar-image {
-                    width: 100%;
-                    height: 100%;
-                    border-radius: 50%;
-                    object-fit: cover;
-                    border: 4px solid white;
-                    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-                }
-
-                .avatar-placeholder {
-                    width: 100%;
-                    height: 100%;
-                    border-radius: 50%;
-                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-size: 48px;
-                    color: white;
-                    border: 4px solid white;
-                    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-                }
-
-                .avatar-upload {
-                    position: absolute;
-                    bottom: 5px;
-                    right: 5px;
-                    background: white;
-                    border-radius: 50%;
-                    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-                }
-
-                .profile-info {
-                    flex: 1;
-                }
-
-                .profile-name {
-                    margin: 0 0 10px 0;
-                    font-size: 32px;
-                    font-weight: 600;
-                    color: #333;
-                }
-
-                .profile-badges {
-                    display: flex;
-                    gap: 8px;
-                    flex-wrap: wrap;
-                    margin-bottom: 10px;
-                }
-
-                .profile-rating {
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                }
-
-                .rating-text {
-                    color: #666;
-                    font-size: 14px;
-                }
-
-                .edit-profile-btn {
-                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    border: none;
-                    border-radius: 8px;
-                    padding: 8px 20px;
-                    font-weight: 500;
-                    transition: all 0.3s ease;
-                }
-
-                .edit-profile-btn:hover {
-                    transform: translateY(-2px);
-                    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
-                }
-
-                /* Statistics Cards */
-                .stats-row {
-                    margin-bottom: 24px;
-                }
-
-                .stat-card {
-                    border-radius: 16px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-                    transition: all 0.3s ease;
-                }
-
-                .stat-card:hover {
-                    transform: translateY(-5px);
-                    box-shadow: 0 8px 25px rgba(0,0,0,0.1);
-                }
-
-                .stat-content {
-                    display: flex;
-                    align-items: center;
-                    gap: 15px;
-                }
-
-                .stat-icon-wrapper {
-                    width: 50px;
-                    height: 50px;
-                    border-radius: 12px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-size: 24px;
-                }
-
-                .stat-info {
-                    flex: 1;
-                }
-
-                .stat-label {
-                    color: #666;
-                    font-size: 14px;
-                    margin-bottom: 4px;
-                }
-
-                .stat-value {
-                    font-size: 24px;
-                    font-weight: 600;
-                    color: #333;
-                }
-
-                /* Profile Details Card */
-                .profile-details-card {
-                    border-radius: 20px;
-                    margin-bottom: 24px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-                }
-
-                .profile-details-card .ant-card-head {
-                    border-bottom: 1px solid #f0f0f0;
-                    padding: 0 20px;
-                }
-
-                .profile-details-card .ant-card-head-title {
-                    font-size: 18px;
-                    font-weight: 600;
-                    color: #333;
-                }
-
-                .profile-descriptions {
-                    background: #fafafa;
-                }
-
-                .description-icon {
-                    margin-right: 8px;
-                    color: #667eea;
-                }
-
-                .skills-tags {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 6px;
-                }
-
-                /* Pathner Details Card */
-                .pathner-details-card {
-                    border-radius: 20px;
-                    margin-bottom: 24px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-                    border-left: 4px solid #52c41a;
-                }
-
-                .pathner-details-card .ant-card-head {
-                    border-bottom: 1px solid #f0f0f0;
-                    padding: 0 20px;
-                }
-
-                .pathner-details-card .ant-card-head-title {
-                    font-size: 18px;
-                    font-weight: 600;
-                    color: #333;
-                }
-
-                .pathner-info-item {
-                    background: #f8f9fa;
-                    border-radius: 12px;
-                    padding: 15px;
-                    transition: all 0.3s ease;
-                }
-
-                .pathner-info-item:hover {
-                    background: #f0f2f5;
-                }
-
-                .pathner-label {
-                    color: #666;
-                    font-size: 13px;
-                    margin-bottom: 5px;
-                }
-
-                .pathner-value {
-                    color: #333;
-                    font-size: 16px;
-                    font-weight: 500;
-                }
-
-                .status-tag {
-                    font-size: 14px;
-                    padding: 4px 12px;
-                }
-
-                /* Responsive Design */
-                @media (max-width: 768px) {
-                    .profile-avatar-wrapper {
-                        flex-direction: column;
-                        text-align: center;
-                    }
-                    
-                    .profile-info {
-                        text-align: center;
-                    }
-                    
-                    .profile-badges {
-                        justify-content: center;
-                    }
-                    
-                    .profile-rating {
-                        justify-content: center;
-                    }
-                    
-                    .edit-profile-btn {
-                        margin: 0 auto;
-                    }
-                    
-                    .path-container {
-                        justify-content: center;
-                    }
-                    
-                    .stat-content {
-                        flex-direction: column;
-                        text-align: center;
-                    }
-                }
-
-                /* Animation for cards */
-                .profile-header,
-                .stat-card,
-                .profile-details-card,
-                .pathner-details-card {
-                    animation: slideIn 0.5s ease-out;
-                    animation-fill-mode: both;
-                }
-
-                .profile-header { animation-delay: 0.1s; }
-                .stat-card:nth-child(1) { animation-delay: 0.2s; }
-                .stat-card:nth-child(2) { animation-delay: 0.3s; }
-                .stat-card:nth-child(3) { animation-delay: 0.4s; }
-                .stat-card:nth-child(4) { animation-delay: 0.5s; }
-                .profile-details-card { animation-delay: 0.6s; }
-                .pathner-details-card { animation-delay: 0.7s; }
-
-                @keyframes slideIn {
-                    from {
-                        opacity: 0;
-                        transform: translateY(30px);
-                    }
-                    to {
-                        opacity: 1;
-                        transform: translateY(0);
-                    }
-                }
-            `}</style>
         </div>
     );
 }

@@ -8,8 +8,10 @@ const Vendor = require("../models/vendor");
 const Helper = require("../models/Helper");
 const Pathner = require("../models/pathner");
 const PayoutRequest = require("../models/PayoutRequest");
+const { getSuperAdminEmail, isSuperAdminUser, requireSuperAdmin } = require("../middleware/auth");
+const { ESCROW_HOLD_MS, roundCurrency, calculateCommissionAndNet, calculateEligibleOnlineNet } = require("../utils/pricing");
 
-// Escrow & Commission Evaluation Helper
+// Escrow & Commission Evaluation Helper (consistent with payoutRoute.js)
 const evaluateBookingEscrow = (booking) => {
     if (booking.status !== 'completed') {
         return {
@@ -22,15 +24,14 @@ const evaluateBookingEscrow = (booking) => {
         };
     }
 
-    const total = Number(booking.totalAmount) || 0;
-    const isInquiry = booking.bookingType === 'Inquari Booking' || booking.bookingType === 'inquiry';
-    const commission = booking.platformCommission > 0 
-        ? booking.platformCommission 
-        : (isInquiry ? 200 : Math.round(total * 0.05 * 100) / 100);
-    const netEarning = Math.max(0, total - commission);
+    const { total, commission, netEarning } = calculateCommissionAndNet(
+        booking.totalAmount,
+        booking.bookingType,
+        booking.paymentMethod
+    );
 
     const completedAt = booking.completedAt || booking.updatedAt || booking.createdAt || new Date();
-    const escrowReleaseDate = booking.escrowReleaseDate || new Date(new Date(completedAt).getTime() + (2 * 24 * 60 * 60 * 1000));
+    const escrowReleaseDate = booking.escrowReleaseDate || new Date(new Date(completedAt).getTime() + ESCROW_HOLD_MS);
     const now = new Date();
     const isMatured = now >= new Date(escrowReleaseDate);
 
@@ -51,55 +52,8 @@ const evaluateBookingEscrow = (booking) => {
     };
 };
 
-// Robust SuperAdmin Authentication Middleware
-const isSuperAdmin = async (req, res, next) => {
-    try {
-        const userId = req.body.userid || req.query.userid || req.headers['x-user-id'];
-        let user = null;
-        
-        if (userId && mongoose.Types.ObjectId.isValid(userId)) {
-            user = await User.findById(userId);
-        }
-
-        // If user not found by provided ID, fallback to configured SuperAdmin
-        if (!user) {
-            user = await User.findOne({
-                $or: [
-                    { email: 'himanshufa875@gmail.com' },
-                    { role: 'superadmin' }
-                ]
-            });
-        }
-
-        if (!user) {
-            return res.status(401).json({ 
-                success: false, 
-                message: "No Super Admin account found in the system." 
-            });
-        }
-
-        // Authorization check
-        const isAuthorized = user.role === 'superadmin' || user.isAdmin || user.email === 'himanshufa875@gmail.com';
-        if (!isAuthorized) {
-            return res.status(403).json({ 
-                success: false, 
-                message: "Access denied. Super Admin privileges required." 
-            });
-        }
-
-        req.user = user;
-        next();
-    } catch (error) {
-        console.error('SuperAdmin middleware error:', error);
-        res.status(500).json({ 
-            success: false, 
-            message: "Authentication error: " + error.message 
-        });
-    }
-};
-
-// Apply middleware to all routes
-router.use(isSuperAdmin);
+// Apply strict SuperAdmin JWT authentication to all routes (no fallback)
+router.use(requireSuperAdmin);
 
 // =========================================================================
 // 1. DASHBOARD OVERVIEW & METRICS
@@ -587,7 +541,7 @@ router.get("/payouts", async (req, res) => {
     }
 });
 
-// Approve Payout Request (Confirm Transfer with UTR)
+// Approve Payout Request (Confirm Transfer with UTR — pending only, allocation-aware)
 router.post("/payouts/:id/approve", async (req, res) => {
     try {
         const { id } = req.params;
@@ -605,8 +559,11 @@ router.post("/payouts/:id/approve", async (req, res) => {
             return res.status(404).json({ success: false, message: "Payout request not found" });
         }
 
-        if (payout.status === 'approved') {
-            return res.status(400).json({ success: false, message: "Payout request is already approved" });
+        if (payout.status !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                message: `Cannot approve a payout request that is already "${payout.status}".`
+            });
         }
 
         payout.status = 'approved';
@@ -616,8 +573,19 @@ router.post("/payouts/:id/approve", async (req, res) => {
         payout.approvedAt = new Date();
         await payout.save();
 
-        // Mark associated bookings as paid
-        if (payout.bookingIds && payout.bookingIds.length > 0) {
+        // Update booking statuses accurately for both full and partial allocations
+        if (Array.isArray(payout.allocations) && payout.allocations.length > 0) {
+            await Promise.all(
+                payout.allocations.map(async (alloc) => {
+                    const booking = await Booking.findById(alloc.bookingId);
+                    if (!booking) return;
+                    const eligible = calculateEligibleOnlineNet(booking);
+                    const released = roundCurrency(booking.payoutReleasedAmount || 0);
+                    booking.payoutStatus = released >= eligible ? 'paid' : 'available';
+                    await booking.save();
+                })
+            );
+        } else if (payout.bookingIds && payout.bookingIds.length > 0) {
             await Booking.updateMany(
                 { _id: { $in: payout.bookingIds } },
                 { payoutStatus: 'paid' }
@@ -626,7 +594,7 @@ router.post("/payouts/:id/approve", async (req, res) => {
 
         res.json({
             success: true,
-            message: `Payout of ₹${payout.amount} approved successfully! UTR: ${transactionRef}`,
+            message: `Payout of ₹${payout.amount} approved successfully! UTR: ${payout.transactionRef}`,
             payout
         });
     } catch (error) {
@@ -635,7 +603,7 @@ router.post("/payouts/:id/approve", async (req, res) => {
     }
 });
 
-// Reject Payout Request
+// Reject Payout Request (pending only, reverts exact partial allocation)
 router.post("/payouts/:id/reject", async (req, res) => {
     try {
         const { id } = req.params;
@@ -646,8 +614,11 @@ router.post("/payouts/:id/reject", async (req, res) => {
             return res.status(404).json({ success: false, message: "Payout request not found" });
         }
 
-        if (payout.status === 'approved') {
-            return res.status(400).json({ success: false, message: "Cannot reject an already approved payout" });
+        if (payout.status !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                message: `Cannot reject a payout request that is already "${payout.status}".`
+            });
         }
 
         payout.status = 'rejected';
@@ -655,11 +626,25 @@ router.post("/payouts/:id/reject", async (req, res) => {
         payout.rejectedAt = new Date();
         await payout.save();
 
-        // Revert bookings back to available
-        if (payout.bookingIds && payout.bookingIds.length > 0) {
+        // Revert only the exact allocated amount back to available balance
+        if (Array.isArray(payout.allocations) && payout.allocations.length > 0) {
+            await Promise.all(
+                payout.allocations.map(async (alloc) => {
+                    const booking = await Booking.findById(alloc.bookingId);
+                    if (!booking) return;
+                    const currentReleased = roundCurrency(booking.payoutReleasedAmount || 0);
+                    booking.payoutReleasedAmount = Math.max(0, roundCurrency(currentReleased - (Number(alloc.amount) || 0)));
+                    booking.payoutStatus = 'available';
+                    if (String(booking.payoutRequestId) === String(payout._id)) {
+                        booking.payoutRequestId = null;
+                    }
+                    await booking.save();
+                })
+            );
+        } else if (payout.bookingIds && payout.bookingIds.length > 0) {
             await Booking.updateMany(
                 { _id: { $in: payout.bookingIds } },
-                { payoutStatus: 'available' }
+                { payoutStatus: 'available', payoutRequestId: null }
             );
         }
 
@@ -776,9 +761,10 @@ router.get("/users", async (req, res) => {
         const { page = 1, limit = 10, search = '' } = req.query;
         const skip = (parseInt(page) - 1) * parseInt(limit);
 
+        const configuredSuperAdminEmail = getSuperAdminEmail();
         const filter = {
             role: { $ne: 'superadmin' },
-            email: { $ne: 'himanshufa875@gmail.com' }
+            ...(configuredSuperAdminEmail ? { email: { $ne: configuredSuperAdminEmail } } : {})
         };
 
         if (search.trim()) {
@@ -898,7 +884,7 @@ router.post("/pathner-to-vendor/:pathnerId", async (req, res) => {
         try {
             const newVendor = new Vendor({
                 name: pathner.ownerDetails,
-                image: pathner.image || '/default-vendor-image.jpg',
+                image: pathner.image || '/logo.png',
                 companyName: pathner.serviceName,
                 ownerName: pathner.ownerDetails,
                 email: pathner.emailDetails,
@@ -946,7 +932,7 @@ router.delete("/:entity/:id", async (req, res) => {
                 return res.status(404).json({ success: false, message: "User not found" });
             }
 
-            if (user.role === 'superadmin' || user.email === 'himanshufa875@gmail.com' || user._id.toString() === currentUserId) {
+            if (isSuperAdminUser(user) || user._id.toString() === currentUserId) {
                 return res.status(403).json({ success: false, message: "Super Admin accounts cannot be deleted." });
             }
 

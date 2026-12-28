@@ -38,3 +38,8 @@ coverage/
 data/
 dump/server/service-account.json
 server/service-account.json
+
+# Android signing secrets (never commit!)
+*.jks
+*.keystore
+client/android/keystore.properties

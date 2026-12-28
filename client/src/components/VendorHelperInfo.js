@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
 import { Tabs, Table, message, Select, Modal, Button } from "antd";
+import { appAlert } from "../utils/appAlert";
 import "./VendorHelperInfo.css";
 
 const { TabPane } = Tabs;
@@ -110,6 +111,27 @@ function ViewHelpers({ bookingId, userId }) {
             setSelectedHelpers((prev) => prev.filter((id) => !ids.includes(id)));
         } else {
             setSelectedHelpers((prev) => Array.from(new Set([...prev, ...ids])));
+        }
+    };
+
+    const handleDeleteHelper = async (helper) => {
+        const confirmed = await appAlert.confirm({
+            title: "Delete Helper",
+            message: `Are you sure you want to permanently remove "${helper.name}" from your helpers list?`,
+            confirmText: "Delete",
+            cancelText: "Cancel",
+            type: "danger"
+        });
+        if (!confirmed) return;
+
+        try {
+            await axios.delete(`/api/vendor/vendor-helper/delete/${helper._id}`);
+            setHelperDetails((prev) => prev.filter((h) => h._id !== helper._id));
+            setSelectedHelpers((prev) => prev.filter((id) => id !== helper._id));
+            message.success(`Helper "${helper.name}" deleted successfully.`);
+        } catch (err) {
+            console.error("Error deleting helper:", err);
+            message.error(err.response?.data?.message || "Failed to delete helper.");
         }
     };
 
@@ -257,6 +279,22 @@ function ViewHelpers({ bookingId, userId }) {
                 );
             },
             responsive: ["lg"],
+        },
+        {
+            title: "Actions",
+            key: "actions",
+            width: 100,
+            align: "center",
+            render: (_, helper) => (
+                <Button
+                    danger
+                    size="small"
+                    onClick={() => handleDeleteHelper(helper)}
+                    aria-label={`Delete helper ${helper.name}`}
+                >
+                    Delete
+                </Button>
+            ),
         },
     ];
 
@@ -598,14 +636,29 @@ function AddHelper({ userId }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Basic validation
+        // Validate all required Helper schema fields before submit
         if (
-            !inputHelperInfo.name ||
-            !inputHelperInfo.phone ||
-            !inputHelperInfo.email ||
+            !inputHelperInfo.name.trim() ||
+            !inputHelperInfo.phone.trim() ||
+            !inputHelperInfo.email.trim() ||
+            !inputHelperInfo.address.trim() ||
+            !inputHelperInfo.age ||
+            !inputHelperInfo.experience.trim() ||
+            !inputHelperInfo.skills.trim() ||
             !inputHelperInfo.idProof
         ) {
-            message.error("Please fill all required fields including Government ID Proof.");
+            message.error("Please fill all required fields (name, phone, email, address, age, experience, skills, and Government ID Proof).");
+            return;
+        }
+
+        if (!/\d{10}/.test(inputHelperInfo.phone.replace(/\D/g, ""))) {
+            message.error("Please enter a valid 10-digit phone number.");
+            return;
+        }
+
+        const ageNum = Number(inputHelperInfo.age);
+        if (isNaN(ageNum) || ageNum < 18 || ageNum > 70) {
+            message.error("Helper age must be between 18 and 70.");
             return;
         }
 

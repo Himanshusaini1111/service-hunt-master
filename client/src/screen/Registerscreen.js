@@ -5,7 +5,9 @@ import Loader from '../components/Loader';
 import Success from '../components/Success';
 import { GoogleLogin } from '@react-oauth/google';
 import Navbar from '../components/Navbar';
-import { FaUser, FaEnvelope, FaLock, FaEye, FaEyeSlash, FaUserPlus } from 'react-icons/fa';
+import { FaUser, FaEnvelope, FaLock, FaEye, FaEyeSlash, FaUserPlus, FaGoogle } from 'react-icons/fa';
+import { isNativeApp } from '../utils/apiConfig';
+import { signInWithNativeGoogle } from '../utils/nativeAuth';
 import './Auth.css';
 
 function RegisterScreen() {
@@ -87,7 +89,6 @@ function RegisterScreen() {
       setError(null);
       
       const result = await axios.post('/api/users/register', user);
-      console.log('Registration successful:', result.data);
       
       setSuccess(true);
       
@@ -133,7 +134,6 @@ function RegisterScreen() {
 
   // Handle Google Registration/Signup
   const handleGoogleRegister = async (credentialResponse) => {
-    console.log('Google Registration Success:', credentialResponse);
     
     try {
       setLoading(true);
@@ -143,12 +143,15 @@ function RegisterScreen() {
         credential: credentialResponse.credential
       });
       
-      console.log('Google registration successful:', result.data);
+      if (result.data?.token) {
+        localStorage.setItem('authToken', result.data.token);
+      }
+      localStorage.setItem('currentUser', JSON.stringify(result.data));
       setSuccess(true);
       
       setTimeout(() => {
-        window.location.href = '/login';
-      }, 2000);
+        window.location.href = '/';
+      }, 1000);
       
     } catch (error) {
       let errorMessage = 'Google registration failed. Please try again.';
@@ -165,8 +168,19 @@ function RegisterScreen() {
   };
 
   const handleGoogleError = () => {
-    console.log('Google Registration Failed');
     setError('Google registration failed. Please try again.');
+  };
+
+  const handleNativeGoogleSignUp = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const idToken = await signInWithNativeGoogle();
+      await handleGoogleRegister({ credential: idToken });
+    } catch (err) {
+      setError(err?.message || 'Google registration failed. Please try again.');
+      setLoading(false);
+    }
   };
 
   const handleKeyPress = (e) => {
@@ -357,16 +371,42 @@ function RegisterScreen() {
 
           {/* Google OAuth Register */}
           <div className="auth-google-wrap">
-            <GoogleLogin
-              onSuccess={handleGoogleRegister}
-              onError={handleGoogleError}
-              useOneTap={false}
-              theme="outline"
-              size="large"
-              text="signup_with"
-              shape="rectangular"
-              width="100%"
-            />
+            {isNativeApp() ? (
+              <button
+                type="button"
+                onClick={handleNativeGoogleSignUp}
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  padding: '12px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #d1d5db',
+                  backgroundColor: '#ffffff',
+                  color: '#111827',
+                  fontWeight: 600,
+                  fontSize: '15px',
+                  cursor: 'pointer'
+                }}
+              >
+                <FaGoogle style={{ color: '#4285F4' }} />
+                <span>Sign up with Google</span>
+              </button>
+            ) : (
+              <GoogleLogin
+                onSuccess={handleGoogleRegister}
+                onError={handleGoogleError}
+                useOneTap={false}
+                theme="outline"
+                size="large"
+                text="signup_with"
+                shape="rectangular"
+                width="100%"
+              />
+            )}
           </div>
 
           {/* Footer Switch Links */}

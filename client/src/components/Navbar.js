@@ -64,37 +64,29 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
         }
     }, [selectedLocation]);
 
-    // Load saved location from localStorage on component mount (only if user is logged in)
+    // Load saved location from localStorage on component mount (for both logged-in users and guests)
     useEffect(() => {
-        if (user) {
-            const savedLocation = localStorage.getItem("selectedLocation");
-            if (savedLocation && !isProcessingLocation.current) {
-                try {
-                    const location = JSON.parse(savedLocation);
-                    if (JSON.stringify(currentLocation) !== JSON.stringify(location)) {
-                        setCurrentLocation(location);
-                        if (onLocationSelect) {
-                            onLocationSelect(location);
-                        }
-                    }
-                } catch (error) {
-                    console.error("Error parsing saved location:", error);
+        const savedLocation = localStorage.getItem("selectedLocation");
+        if (savedLocation && !isProcessingLocation.current) {
+            try {
+                const location = JSON.parse(savedLocation);
+                setCurrentLocation((prev) =>
+                    JSON.stringify(prev) !== JSON.stringify(location) ? location : prev
+                );
+                if (onLocationSelect) {
+                    onLocationSelect(location);
                 }
-            }
-        } else {
-            setCurrentLocation(null);
-            localStorage.removeItem("selectedLocation");
-            if (onLocationSelect) {
-                onLocationSelect(null);
+            } catch (error) {
+                console.error("Error parsing saved location:", error);
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user]);
+    }, []);
 
     // Listen for cross-tab or external location updates via storage events
     useEffect(() => {
         const handleStorageChange = () => {
-            if (user && !isProcessingLocation.current) {
+            if (!isProcessingLocation.current) {
                 const savedLocation = localStorage.getItem("selectedLocation");
                 if (savedLocation) {
                     try {
@@ -114,7 +106,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
 
         window.addEventListener('storage', handleStorageChange);
         return () => window.removeEventListener('storage', handleStorageChange);
-    }, [user, currentLocation, onLocationSelect]);
+    }, [currentLocation, onLocationSelect]);
 
     // Close popovers on click outside and on Escape key
     useEffect(() => {
@@ -178,10 +170,32 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
         };
     }, [user?.email]);
 
-    const logout = () => {
-        localStorage.removeItem("currentUser");
-        localStorage.removeItem("selectedLocation");
-        localStorage.removeItem("helperToken");
+    const logout = async () => {
+        try {
+            const fcmToken = localStorage.getItem("fcmToken");
+            if (fcmToken && user?._id) {
+                await axios.post("/api/users/remove-fcm-token", {
+                    token: fcmToken,
+                    userId: user._id
+                });
+            }
+        } catch (err) {
+            // Proceed with logout even if token removal fails
+        }
+        [
+            "currentUser",
+            "authToken",
+            "selectedLocation",
+            "helperToken",
+            "helperIsOnline",
+            "helperNotifiedWorks",
+            "helperLastCheckedTime",
+            "adminNotifiedBookings",
+            "adminLastCheckedTime",
+            "sh_lastCheckedTime",
+            "sh_recent_notifications",
+            "fcmToken"
+        ].forEach((key) => localStorage.removeItem(key));
         window.location.href = "/login";
     };
 
@@ -222,7 +236,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                 localStorage.setItem("helperToken", token);
                 const updatedUser = {
                     ...user,
-                    _id: helper._id,
+                    _id: user?._id || helper._id,
                     name: helper.name || user?.name,
                     email: helper.email || user?.email,
                     phone: helper.phone || user?.phone,
@@ -270,11 +284,6 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
             return;
         }
 
-        if (!user) {
-            setShowLocationSearch(false);
-            return;
-        }
-
         isProcessingLocation.current = true;
         lastSelectedLocation.current = location;
 
@@ -298,12 +307,9 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                 isProcessingLocation.current = false;
             }, 300);
         }
-    }, [user, onLocationSelect]);
+    }, [onLocationSelect]);
 
     const toggleLocationSearch = () => {
-        if (!user) {
-            return;
-        }
         setShowLocationSearch((prev) => !prev);
         setIsDropdownOpen(false);
     };
@@ -322,10 +328,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
     // Role checks
     const isVendor = Boolean(user?.role === 'vendor' || user?.isVendor);
     const isAdmin = Boolean(user?.role === 'admin' || user?.isAdmin);
-    const isSuperAdmin = Boolean(
-        user?.email === 'himanshufa875@gmail.com' &&
-        (user?.role === 'superadmin' || user?.isAdmin)
-    );
+    const isSuperAdmin = Boolean(user?.role === 'superadmin' || user?.isSuperAdmin);
 
     const getRoleInfo = () => {
         if (isSuperAdmin) return { text: "Super Admin", className: "superadmin" };
@@ -339,7 +342,6 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
     const userFirstName = user?.name ? user.name.split(' ')[0] : "Account";
 
     const getDisplayLocationName = () => {
-        if (!user) return "Select Location";
         if (!currentLocation) return "Select Location";
         return (
             currentLocation.display_name?.split(',')[0] ||
@@ -412,70 +414,68 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                         </button>
                     )}
 
-                    {/* Location Selector (Available when user is logged in) */}
-                    {user && (
-                        <div className="sh-location-wrapper" ref={locationSearchRef}>
-                            <button
-                                type="button"
-                                className={`sh-location-pill ${currentLocation ? 'active' : ''}`}
-                                onClick={toggleLocationSearch}
-                                title={getDisplayLocationName()}
-                                aria-expanded={showLocationSearch}
-                            >
-                                <FaMapMarkerAlt className="sh-location-icon" />
-                                <span className="sh-location-name">
-                                    {getDisplayLocationName()}
-                                </span>
-                                <FaChevronDown className={`sh-chevron-icon ${showLocationSearch ? 'open' : ''}`} />
-                            </button>
+                    {/* Location Selector (Available to all users & guests) */}
+                    <div className="sh-location-wrapper" ref={locationSearchRef}>
+                        <button
+                            type="button"
+                            className={`sh-location-pill ${currentLocation ? 'active' : ''}`}
+                            onClick={toggleLocationSearch}
+                            title={getDisplayLocationName()}
+                            aria-expanded={showLocationSearch}
+                        >
+                            <FaMapMarkerAlt className="sh-location-icon" />
+                            <span className="sh-location-name">
+                                {getDisplayLocationName()}
+                            </span>
+                            <FaChevronDown className={`sh-chevron-icon ${showLocationSearch ? 'open' : ''}`} />
+                        </button>
 
-                            {/* Location Search Popover / Sheet */}
-                            {showLocationSearch && (
-                                <>
-                                    {isMobile && (
-                                        <div
-                                            className="sh-backdrop"
-                                            onClick={() => setShowLocationSearch(false)}
-                                        />
-                                    )}
-                                    <div className="sh-location-popover">
-                                        <div className="sh-location-header">
-                                            <div>
-                                                <h4 className="sh-location-header-title">Select Location</h4>
-                                                <p className="sh-location-header-sub">
-                                                    Find services available near you
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                className="sh-close-btn"
-                                                onClick={() => setShowLocationSearch(false)}
-                                                aria-label="Close"
-                                            >
-                                                <FaTimes />
-                                            </button>
+                        {/* Location Search Popover / Sheet */}
+                        {showLocationSearch && (
+                            <>
+                                {isMobile && (
+                                    <div
+                                        className="sh-backdrop"
+                                        onClick={() => setShowLocationSearch(false)}
+                                    />
+                                )}
+                                <div className="sh-location-popover">
+                                    <div className="sh-location-header">
+                                        <div>
+                                            <h4 className="sh-location-header-title">Select Location</h4>
+                                            <p className="sh-location-header-sub">
+                                                Find services available near you
+                                            </p>
                                         </div>
-
-                                        <LocationSearch
-                                            onLocationSelect={handleLocationSelect}
-                                            placeholder="Search for city, area..."
-                                        />
-
-                                        {currentLocation && (
-                                            <button
-                                                type="button"
-                                                className="sh-clear-location-btn"
-                                                onClick={() => handleLocationSelect(null)}
-                                            >
-                                                <FaTrashAlt style={{ fontSize: "0.8rem" }} />
-                                                <span>Clear Current Location</span>
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            className="sh-close-btn"
+                                            onClick={() => setShowLocationSearch(false)}
+                                            aria-label="Close"
+                                        >
+                                            <FaTimes />
+                                        </button>
                                     </div>
-                                </>
-                            )}
-                        </div>
-                    )}
+
+                                    <LocationSearch
+                                        onLocationSelect={handleLocationSelect}
+                                        placeholder="Search for city, area..."
+                                    />
+
+                                    {currentLocation && (
+                                        <button
+                                            type="button"
+                                            className="sh-clear-location-btn"
+                                            onClick={() => handleLocationSelect(null)}
+                                        >
+                                            <FaTrashAlt style={{ fontSize: "0.8rem" }} />
+                                            <span>Clear Current Location</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
 
                     {/* User Section (Logged In vs Logged Out) */}
                     {user ? (
@@ -558,7 +558,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                                                 <button
                                                     type="button"
                                                     className="sh-menu-item"
-                                                    onClick={() => handleNavigation("/vendor-dashboard")}
+                                                    onClick={() => handleNavigation("/adminscreen")}
                                                 >
                                                     <span className="sh-menu-item-icon"><FaThLarge /></span>
                                                     <span>Vendor Dashboard</span>

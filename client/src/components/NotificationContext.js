@@ -153,8 +153,8 @@ export const NotificationProvider = ({ children }) => {
     }, [addNotification]);
 
     useEffect(() => {
+        // Fetch once on mount and on incoming FCM events; active polling is handled by GlobalAlertManager
         checkUpdates();
-        const interval = setInterval(checkUpdates, 25000);
 
         const handleFcm = (event) => {
             const payload = event.detail;
@@ -177,7 +177,6 @@ export const NotificationProvider = ({ children }) => {
         window.addEventListener('fcmWorkAssigned', handleFcm);
 
         return () => {
-            clearInterval(interval);
             window.removeEventListener('fcmBookingReceived', handleFcm);
             window.removeEventListener('fcmWorkAssigned', handleFcm);
         };

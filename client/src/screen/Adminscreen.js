@@ -37,7 +37,7 @@ const isManualOrInquiryBookingType = (type) => {
 
 function Adminscreen() {
     const user = JSON.parse(localStorage.getItem("currentUser"));
-    const isSuperAdmin = user?.email === 'himanshufa875@gmail.com' && (user?.role === 'superadmin' || user?.isAdmin);
+    const isSuperAdmin = Boolean(user?.role === 'superadmin' || user?.isSuperAdmin);
     const isAdmin = user?.role === 'admin' || user?.isAdmin;
     const isVendor = user?.role === 'vendor' || user?.isVendor;
 
@@ -197,7 +197,7 @@ function Adminscreen() {
                                     : `${alertList.length} new booking${alertList.length > 1 ? 's have' : ' has'} been received`;
                                 new Notification(notifTitle, {
                                     body: notifBody,
-                                    icon: '/icon-192.png',
+                                    icon: '/logo192.png',
                                     vibrate: [200, 100, 200]
                                 });
                             }
@@ -220,7 +220,7 @@ function Adminscreen() {
                         if (Notification.permission === 'granted') {
                             new Notification(`📢 New Booking${autoCount > 1 ? 's' : ''}!`, {
                                 body: `${autoCount} new booking${autoCount > 1 ? 's have' : ' has'} been received`,
-                                icon: '/icon-192.png'
+                                icon: '/logo192.png'
                             });
                         }
                     }
@@ -236,7 +236,6 @@ function Adminscreen() {
             localStorage.setItem('adminLastCheckedTime', newCheckedTime);
             
         } catch (error) {
-            console.log('Error checking new bookings:', error);
         }
     };
 
@@ -250,8 +249,14 @@ function Adminscreen() {
         const isCurrentlyLive = allServices.every(service => service.isLiveAvailable !== false);
         const newLiveState = !isCurrentlyLive;
 
-        const confirm = window.confirm(`Are you sure you want to ${newLiveState ? 'enable' : 'disable'} live Availability?`);
-        if (!confirm) return;
+        const confirmToggle = await appAlert.confirm({
+            title: `${newLiveState ? 'Enable' : 'Disable'} Live Availability`,
+            message: `Are you sure you want to ${newLiveState ? 'enable' : 'disable'} live availability for your services?`,
+            confirmText: newLiveState ? 'Enable' : 'Disable',
+            cancelText: 'Cancel',
+            type: newLiveState ? 'info' : 'warning'
+        });
+        if (!confirmToggle) return;
 
         try {
             setIsTogglingAllServices(true);
@@ -333,7 +338,8 @@ function Adminscreen() {
     const toggleSound = () => {
         const newState = !soundEnabled;
         setSoundEnabled(newState);
-        localStorage.setItem('adminSoundEnabled', newState);
+        localStorage.setItem('adminSoundEnabled', String(newState));
+        localStorage.setItem('soundEnabled', String(newState));
         
         if (!newState && isPlayingSound) {
             stopSound();
@@ -359,10 +365,8 @@ function Adminscreen() {
                     localStorage.setItem('adminNotifiedBookings', JSON.stringify(cleanedIds));
                     notifiedBookingIdsRef.current = new Set(cleanedIds);
                     setNotifiedBookingIds(new Set(cleanedIds));
-                    console.log('Cleaned old notifications:', storedIds.length - cleanedIds.length, 'removed');
                 }
             } catch (error) {
-                console.log('Error cleaning notifications:', error);
             }
         };
         
@@ -378,7 +382,6 @@ function Adminscreen() {
             requestNotificationPermission(user._id, userType);
             
             onMessageListener().then(payload => {
-                console.log('Foreground notification:', payload);
                 checkNewBookings();
                 setRefreshKey(prev => prev + 1);
             });
@@ -882,7 +885,6 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
             setLoading(true);
             try {
                 const response = await axios.get(`/api/bookings/getallbookings?userid=${userId}`);
-                console.log('Bookings with helpers:', response.data);
                 setBookings(response.data);
             } catch (err) {
                 console.error('Error fetching bookings:', err);
@@ -963,7 +965,6 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
     // Handle status update function - MODIFIED to mark as read when action taken
     const handleStatusUpdate = async (bookingId, newStatus) => {
         try {
-            console.log('Updating booking:', bookingId, 'to status:', newStatus);
             
             const response = await axios.post('/api/bookings/updatestatus', {
                 bookingId,
@@ -973,7 +974,6 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                 params: { userid: userId }
             });
 
-            console.log('Update response:', response);
 
             if (response.status === 200) {
                 setBookings(prevBookings =>
@@ -2786,11 +2786,13 @@ const billModalStyles = `
             -webkit-overflow-scrolling: touch !important;
         }
         .bill-table {
-            min-width: 480px !important;
+            min-width: 0;
+            width: 100%;
             font-size: 0.8rem !important;
         }
         .bill-table th, .bill-table td {
-            padding: 9px 8px !important;
+            padding: 8px 6px !important;
+            word-break: break-word;
         }
         .bill-summary-container {
             padding: 14px 12px !important;
@@ -2813,10 +2815,13 @@ const billModalStyles = `
     }
 `;
 
-// Add the styles to your component
-const styleElement = document.createElement('style');
-styleElement.textContent = billModalStyles;
-document.head.appendChild(styleElement);
+// Inject bill modal styles idempotently (avoids duplicate global <style> tags)
+if (typeof document !== 'undefined' && !document.getElementById('sh-bill-modal-styles')) {
+    const styleElement = document.createElement('style');
+    styleElement.id = 'sh-bill-modal-styles';
+    styleElement.textContent = billModalStyles;
+    document.head.appendChild(styleElement);
+}
 
 // Update the Services component to show area-wise pricing
 export function Services({ userId, isSuperAdmin, onServicesUpdate, onEditService }) {
@@ -2977,7 +2982,14 @@ export function Services({ userId, isSuperAdmin, onServicesUpdate, onEditService
     };
 
     const deleteService = async (id) => {
-        if (!window.confirm("Are you sure you want to delete this service?")) return;
+        const confirmed = await appAlert.confirm({
+            title: "Delete Service",
+            message: "Are you sure you want to delete this service? This action cannot be undone.",
+            confirmText: "Delete",
+            cancelText: "Cancel",
+            type: "danger"
+        });
+        if (!confirmed) return;
         try {
             setLoading(true);
             await axios.delete(`/api/service/deleteservice/${id}`);
@@ -3192,7 +3204,14 @@ export function Services({ userId, isSuperAdmin, onServicesUpdate, onEditService
     // Clear all blocked dates
     const clearAllBlockedDates = async () => {
         if (!selectedService) return;
-        if (!window.confirm(`Clear all blocked dates for "${selectedService.name}"? Service will be available on all dates.`)) return;
+        const confirmed = await appAlert.confirm({
+            title: "Clear Blocked Dates",
+            message: `Clear all blocked dates for "${selectedService.name}"? Service will be available on all dates.`,
+            confirmText: "Clear All",
+            cancelText: "Cancel",
+            type: "warning"
+        });
+        if (!confirmed) return;
 
         try {
             await axios.put(`/api/service/updateavailability/${selectedService._id}`, {
@@ -4798,14 +4817,6 @@ export function Users() {
 
         </div>
 
-    );
-}
-export function Bid() {
-    return (
-        <div className="col-md-11">
-            <h1>Hello</h1>
-            <p>Welcome to the Bid Management Section!</p>
-        </div>
     );
 }
 

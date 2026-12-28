@@ -103,8 +103,10 @@ p {
 }
 
 .bg {
-  width: 500px;
-  height: 500px;
+  width: 100%;
+  max-width: 500px;
+  height: auto;
+  min-height: 260px;
   background-size: contain;
   background-repeat: no-repeat;
 }
@@ -173,7 +175,8 @@ p {
 }
 
 .dropdown-button {
-  width: 300px;
+  width: 100%;
+  max-width: 300px;
   height: 45px;
   font-size: 16px;
   font-weight: bold;
@@ -1912,9 +1915,11 @@ img:hover {
 
     .table-wrapper {
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
 
       .helper-table {
-        min-width: 600px;
+        min-width: 480px;
+        width: 100%;
       }
     }
 

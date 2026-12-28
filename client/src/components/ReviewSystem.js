@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 
 const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) => {
@@ -12,7 +13,16 @@ const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) =>
     const [submitSuccess, setSubmitSuccess] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
 
-    const fetchReviews = async () => {
+    const currentUser = (() => {
+        try {
+            return JSON.parse(localStorage.getItem('currentUser') || 'null');
+        } catch {
+            return null;
+        }
+    })();
+    const isLoggedIn = Boolean(currentUser && currentUser._id && localStorage.getItem('authToken'));
+
+    const fetchReviews = useCallback(async () => {
         try {
             setLoading(true);
             const { data } = await axios.get(`/api/reviews?serviceid=${serviceId}`);
@@ -29,9 +39,14 @@ const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) =>
         } finally {
             setLoading(false);
         }
-    };
+    }, [serviceId, onAverageRating]);
 
     const submitReview = async () => {
+        if (!isLoggedIn) {
+            setErrorMessage('Please log in to submit a review.');
+            setTimeout(() => setErrorMessage(''), 4000);
+            return;
+        }
         if (rating < 1 || rating > 5) {
             setErrorMessage('Please select a rating');
             setTimeout(() => setErrorMessage(''), 3000);
@@ -51,8 +66,12 @@ const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) =>
             setTimeout(() => setSubmitSuccess(false), 3000);
         } catch (error) {
             console.error('Error submitting review:', error);
-            setErrorMessage('Failed to submit review. Please try again.');
-            setTimeout(() => setErrorMessage(''), 3000);
+            if (error.response?.status === 401) {
+                setErrorMessage('Your session expired. Please log in again to submit a review.');
+            } else {
+                setErrorMessage(error.response?.data?.message || 'Failed to submit review. Please try again.');
+            }
+            setTimeout(() => setErrorMessage(''), 4000);
         } finally {
             setSubmitting(false);
         }
@@ -60,7 +79,7 @@ const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) =>
 
     useEffect(() => {
         fetchReviews();
-    }, [serviceId]);
+    }, [fetchReviews]);
 
     const renderStars = (value, interactive = false, onStarClick = null, onStarHover = null) => {
         return (
@@ -207,42 +226,66 @@ const ReviewSystem = ({ serviceId, showFullDetails = true, onAverageRating }) =>
                 backgroundColor: '#fff'
             }}>
                 <h4 style={{ marginBottom: '16px', fontSize: '18px', fontWeight: '500' }}>Share your experience</h4>
-                <div style={{ marginBottom: '16px' }}>
-                    {renderStars(rating, true, setRating, setHoverRating)}
-                    {hoverRating > 0 && (
-                        <span style={{ marginLeft: '16px', color: '#666', fontSize: '14px', fontWeight: '500' }}>
-                            {getRatingText(hoverRating)}
+                {isLoggedIn ? (
+                    <>
+                        <div style={{ marginBottom: '16px' }}>
+                            {renderStars(rating, true, setRating, setHoverRating)}
+                            {hoverRating > 0 && (
+                                <span style={{ marginLeft: '16px', color: '#666', fontSize: '14px', fontWeight: '500' }}>
+                                    {getRatingText(hoverRating)}
+                                </span>
+                            )}
+                        </div>
+                        <button
+                            onClick={submitReview}
+                            disabled={submitting || rating === 0}
+                            style={{
+                                backgroundColor: rating === 0 ? '#ccc' : '#ff9900',
+                                color: 'white',
+                                border: 'none',
+                                padding: '10px 24px',
+                                borderRadius: '8px',
+                                cursor: rating === 0 ? 'not-allowed' : 'pointer',
+                                fontSize: '14px',
+                                fontWeight: '500',
+                                opacity: submitting ? 0.7 : 1,
+                                transition: 'all 0.2s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                                if (!submitting && rating !== 0) e.currentTarget.style.backgroundColor = '#e68a00';
+                            }}
+                            onMouseLeave={(e) => {
+                                if (!submitting && rating !== 0) e.currentTarget.style.backgroundColor = '#ff9900';
+                            }}
+                        >
+                            {submitting ? 'Submitting...' : 'Submit Review'}
+                        </button>
+                        {rating === 0 && !submitting && (
+                            <span style={{ marginLeft: '16px', fontSize: '12px', color: '#999' }}>
+                                Select a rating to submit
+                            </span>
+                        )}
+                    </>
+                ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', padding: '12px 16px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                        <span style={{ fontSize: '14px', color: '#475569' }}>
+                            Please log in to rate this service and share your review.
                         </span>
-                    )}
-                </div>
-                <button
-                    onClick={submitReview}
-                    disabled={submitting || rating === 0}
-                    style={{
-                        backgroundColor: rating === 0 ? '#ccc' : '#ff9900',
-                        color: 'white',
-                        border: 'none',
-                        padding: '10px 24px',
-                        borderRadius: '8px',
-                        cursor: rating === 0 ? 'not-allowed' : 'pointer',
-                        fontSize: '14px',
-                        fontWeight: '500',
-                        opacity: submitting ? 0.7 : 1,
-                        transition: 'all 0.2s ease'
-                    }}
-                    onMouseEnter={(e) => {
-                        if (!submitting && rating !== 0) e.currentTarget.style.backgroundColor = '#e68a00';
-                    }}
-                    onMouseLeave={(e) => {
-                        if (!submitting && rating !== 0) e.currentTarget.style.backgroundColor = '#ff9900';
-                    }}
-                >
-                    {submitting ? 'Submitting...' : 'Submit Review'}
-                </button>
-                {rating === 0 && !submitting && (
-                    <span style={{ marginLeft: '16px', fontSize: '12px', color: '#999' }}>
-                        Select a rating to submit
-                    </span>
+                        <Link
+                            to="/login"
+                            style={{
+                                backgroundColor: '#2563eb',
+                                color: '#fff',
+                                padding: '8px 18px',
+                                borderRadius: '8px',
+                                textDecoration: 'none',
+                                fontSize: '13px',
+                                fontWeight: '600'
+                            }}
+                        >
+                            Log In
+                        </Link>
+                    </div>
                 )}
             </div>
 

@@ -5,7 +5,10 @@ import Loader from '../components/Loader';
 import Success from "../components/Success";
 import { GoogleLogin } from '@react-oauth/google';
 import Navbar from '../components/Navbar';
-import { FaEnvelope, FaLock, FaEye, FaEyeSlash, FaSignInAlt } from 'react-icons/fa';
+import { FaEnvelope, FaLock, FaEye, FaEyeSlash, FaSignInAlt, FaGoogle } from 'react-icons/fa';
+import { appAlert } from '../utils/appAlert';
+import { isNativeApp } from '../utils/apiConfig';
+import { signInWithNativeGoogle } from '../utils/nativeAuth';
 import './Auth.css';
 
 export default function LoginScreen() {
@@ -24,8 +27,6 @@ export default function LoginScreen() {
             window.location.href = '/';
         }
     }, []);
-
-    const googleClientId = process.env.REACT_APP_GOOGLE_CLIENT_ID;
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
@@ -52,6 +53,9 @@ export default function LoginScreen() {
             setError(null);
 
             const result = await axios.post('/api/users/login', formData);
+            if (result.data?.token) {
+                localStorage.setItem('authToken', result.data.token);
+            }
             localStorage.setItem('currentUser', JSON.stringify(result.data));
             setSuccess(true);
 
@@ -75,7 +79,6 @@ export default function LoginScreen() {
     };
 
     const handleGoogleLoginSuccess = async (credentialResponse) => {
-        console.log('Google Login Success:', credentialResponse);
 
         try {
             setLoading(true);
@@ -83,6 +86,9 @@ export default function LoginScreen() {
                 credential: credentialResponse.credential
             });
 
+            if (result.data?.token) {
+                localStorage.setItem('authToken', result.data.token);
+            }
             localStorage.setItem('currentUser', JSON.stringify(result.data));
             setSuccess(true);
 
@@ -99,8 +105,19 @@ export default function LoginScreen() {
     };
 
     const handleGoogleLoginError = () => {
-        console.log('Google Login Failed');
         setError('Google login failed. Please try again.');
+    };
+
+    const handleNativeGoogleSignIn = async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const idToken = await signInWithNativeGoogle();
+            await handleGoogleLoginSuccess({ credential: idToken });
+        } catch (err) {
+            setError(err?.message || 'Google login failed. Please try again.');
+            setLoading(false);
+        }
     };
 
     return (
@@ -215,16 +232,41 @@ export default function LoginScreen() {
 
                     {/* Google OAuth Login */}
                     <div className="auth-google-wrap">
-                        <GoogleLogin
-                            onSuccess={handleGoogleLoginSuccess}
-                            onError={handleGoogleLoginError}
-                            useOneTap={false}
-                            theme="outline"
-                            size="large"
-                            text="signin_with"
-                            shape="rectangular"
-                            clientId={googleClientId}
-                        />
+                        {isNativeApp() ? (
+                            <button
+                                type="button"
+                                onClick={handleNativeGoogleSignIn}
+                                disabled={loading}
+                                style={{
+                                    width: '100%',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '10px',
+                                    padding: '12px 16px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #d1d5db',
+                                    backgroundColor: '#ffffff',
+                                    color: '#111827',
+                                    fontWeight: 600,
+                                    fontSize: '15px',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                <FaGoogle style={{ color: '#4285F4' }} />
+                                <span>Sign in with Google</span>
+                            </button>
+                        ) : (
+                            <GoogleLogin
+                                onSuccess={handleGoogleLoginSuccess}
+                                onError={handleGoogleLoginError}
+                                useOneTap={false}
+                                theme="outline"
+                                size="large"
+                                text="signin_with"
+                                shape="rectangular"
+                            />
+                        )}
                     </div>
 
                     {/* Footer Switch Links */}
@@ -235,9 +277,14 @@ export default function LoginScreen() {
                                 Create Account
                             </a>
                         </span>
-                        <a href="/forgot-password" className="auth-sublink">
+                        <button
+                            type="button"
+                            className="auth-sublink"
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }}
+                            onClick={() => appAlert.info('Password reset via email is not available yet. Please sign in with Google or contact support for account recovery.', { title: 'Password Recovery' })}
+                        >
                             Forgot your password?
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Avatar, Button, Input, message, Spin, Empty } from 'antd';
 import { UserOutlined, SendOutlined, LikeOutlined, MessageOutlined } from '@ant-design/icons';
@@ -16,25 +17,35 @@ const CommentsSection = ({ serviceId }) => {
     const [totalComments, setTotalComments] = useState(0);
     const commentsEndRef = useRef(null);
 
-    const fetchComments = async (loadAll = false, currentPage = 1) => {
+    const currentUser = (() => {
+        try {
+            return JSON.parse(localStorage.getItem('currentUser') || 'null');
+        } catch {
+            return null;
+        }
+    })();
+    const isLoggedIn = Boolean(currentUser && currentUser._id && localStorage.getItem('authToken'));
+
+    const fetchComments = useCallback(async (loadAll = false, currentPage = 1) => {
         setLoading(true);
         try {
             const limit = loadAll ? 100 : 5;
             const response = await axios.get(`/api/comments?serviceid=${serviceId}&limit=${limit}&page=${currentPage}`);
             const data = response.data;
+            const list = data.comments || data;
             
             if (loadAll) {
-                setComments(data.comments || data);
+                setComments(list);
                 setShowAll(true);
                 setHasMore(false);
             } else {
                 if (currentPage === 1) {
-                    setComments(data.comments || data);
+                    setComments(list);
                 } else {
-                    setComments(prev => [...prev, ...(data.comments || data)]);
+                    setComments(prev => [...prev, ...list]);
                 }
-                setHasMore((data.comments || data).length === limit);
-                setTotalComments(data.total || (data.comments || data).length);
+                setHasMore(list.length === limit);
+                setTotalComments(data.total || list.length);
             }
         } catch (err) {
             console.error('Error fetching comments:', err);
@@ -42,10 +53,14 @@ const CommentsSection = ({ serviceId }) => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [serviceId]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!isLoggedIn) {
+            message.warning('Please log in to post a comment.');
+            return;
+        }
         if (!commentText.trim()) {
             message.warning('Please enter a comment');
             return;
@@ -55,12 +70,12 @@ const CommentsSection = ({ serviceId }) => {
         try {
             const response = await axios.post('/api/comments', { 
                 serviceid: serviceId, 
-                text: commentText,
-                createdAt: new Date().toISOString()
+                text: commentText.trim()
             });
             
             const newComment = response.data;
-            setComments([newComment, ...comments]);
+            setComments(prev => [newComment, ...prev]);
+            setTotalComments(prev => prev + 1);
             setCommentText('');
             message.success('Comment posted successfully!');
             
@@ -70,7 +85,11 @@ const CommentsSection = ({ serviceId }) => {
             }, 100);
         } catch (err) {
             console.error('Error posting comment:', err);
-            message.error('Failed to post comment. Please try again.');
+            if (err.response?.status === 401) {
+                message.error('Session expired. Please log in again to comment.');
+            } else {
+                message.error(err.response?.data?.message || 'Failed to post comment. Please try again.');
+            }
         } finally {
             setSubmitting(false);
         }
@@ -84,7 +103,7 @@ const CommentsSection = ({ serviceId }) => {
 
     useEffect(() => {
         fetchComments(false, 1);
-    }, [serviceId]);
+    }, [fetchComments]);
 
     const getTimeAgo = (date) => {
         const now = new Date();
@@ -115,26 +134,48 @@ const CommentsSection = ({ serviceId }) => {
                     <Avatar icon={<UserOutlined />} />
                     <span style={{ fontWeight: '500', fontSize: '14px' }}>Write a comment</span>
                 </div>
-                <form onSubmit={handleSubmit}>
-                    <TextArea
-                        rows={3}
-                        placeholder="Share your thoughts about this service..."
-                        value={commentText}
-                        onChange={(e) => setCommentText(e.target.value)}
-                        style={{ marginBottom: '12px', borderRadius: '8px' }}
-                        maxLength={500}
-                        showCount
-                    />
-                    <Button
-                        type="primary"
-                        htmlType="submit"
-                        loading={submitting}
-                        icon={<SendOutlined />}
-                        style={{ backgroundColor: '#007185', borderColor: '#007185' }}
-                    >
-                        Post Comment
-                    </Button>
-                </form>
+                {isLoggedIn ? (
+                    <form onSubmit={handleSubmit}>
+                        <TextArea
+                            rows={3}
+                            placeholder="Share your thoughts about this service..."
+                            value={commentText}
+                            onChange={(e) => setCommentText(e.target.value)}
+                            style={{ marginBottom: '12px', borderRadius: '8px' }}
+                            maxLength={500}
+                            showCount
+                        />
+                        <Button
+                            type="primary"
+                            htmlType="submit"
+                            loading={submitting}
+                            icon={<SendOutlined />}
+                            style={{ backgroundColor: '#007185', borderColor: '#007185' }}
+                        >
+                            Post Comment
+                        </Button>
+                    </form>
+                ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                        <span style={{ fontSize: '14px', color: '#475569' }}>
+                            Please log in to post a comment or ask a question.
+                        </span>
+                        <Link
+                            to="/login"
+                            style={{
+                                backgroundColor: '#007185',
+                                color: '#fff',
+                                padding: '7px 16px',
+                                borderRadius: '6px',
+                                textDecoration: 'none',
+                                fontSize: '13px',
+                                fontWeight: '600'
+                            }}
+                        >
+                            Log In
+                        </Link>
+                    </div>
+                )}
             </div>
 
             {/* Comments List */}
@@ -185,7 +226,7 @@ const CommentsSection = ({ serviceId }) => {
                                     <div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                                             <span style={{ fontWeight: '500', fontSize: '13px', color: '#333' }}>
-                                                Customer
+                                                {comment.userName || 'Customer'}
                                             </span>
                                             <span style={{ fontSize: '11px', color: '#999' }}>
                                                 {getTimeAgo(comment.createdAt || comment.date)}

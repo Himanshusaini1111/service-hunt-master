@@ -10,7 +10,6 @@ const vendorSchema = new mongoose.Schema({
     companyName: { type: String, required: true },
     image: { type: String, required: true }, // Now a URL string
     address: { type: String, required: true },
-    // models/Vendor.js
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true },
     phone: String,
@@ -21,7 +20,6 @@ const vendorSchema = new mongoose.Schema({
         enum: ['Available', 'Busy', 'On Leave', 'Unavailable'],
         default: 'Available'
     },
-    address: String,
     description: String,
     hourlyRate: Number,
     category: String,

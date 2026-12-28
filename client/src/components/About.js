@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import Navbar from "./Navbar";
+import { appAlert } from "../utils/appAlert";
 import "./About.css";
 
 // Crisp SVG Icons
@@ -280,6 +281,10 @@ const About = () => {
                             <img
                                 src="https://thumbs.dreamstime.com/z/great-customer-service-words-white-concept-exciting-experience-customers-45526322.jpg"
                                 alt="Great Customer Experience"
+                                onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = '/logo.png';
+                                }}
                             />
                         </div>
 
@@ -427,8 +432,8 @@ const About = () => {
                 </div>
             )}
 
-            {/* Default Footer Overview Grid (Visible when no active modal/detail view is open) */}
-            {!activeSection && (
+            {/* Default Footer Overview Grid (Visible when embedded or when no standalone About detail card is open) */}
+            {!activeSection && !isStandalonePage && (
                 <footer className="sh-footer-container">
                     <div className="sh-footer-grid">
                         {/* 1. Brand & Tagline */}
@@ -441,18 +446,38 @@ const About = () => {
                                 Your trusted on-demand local marketplace for home maintenance, specialized repairs, event planning, and trusted lifestyle professionals.
                             </p>
                             <div className="sh-social-row">
-                                <a href="#twitter" className="sh-social-btn" aria-label="Twitter">
+                                <button
+                                    type="button"
+                                    className="sh-social-btn"
+                                    aria-label="Twitter"
+                                    onClick={() => appAlert.info("Our Twitter profile is coming soon!")}
+                                >
                                     <FaTwitter />
-                                </a>
-                                <a href="#facebook" className="sh-social-btn" aria-label="Facebook">
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sh-social-btn"
+                                    aria-label="Facebook"
+                                    onClick={() => appAlert.info("Our Facebook page is coming soon!")}
+                                >
                                     <FaFacebookF />
-                                </a>
-                                <a href="#instagram" className="sh-social-btn" aria-label="Instagram">
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sh-social-btn"
+                                    aria-label="Instagram"
+                                    onClick={() => appAlert.info("Our Instagram profile is coming soon!")}
+                                >
                                     <FaInstagram />
-                                </a>
-                                <a href="#linkedin" className="sh-social-btn" aria-label="LinkedIn">
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sh-social-btn"
+                                    aria-label="LinkedIn"
+                                    onClick={() => appAlert.info("Our LinkedIn page is coming soon!")}
+                                >
                                     <FaLinkedinIn />
-                                </a>
+                                </button>
                             </div>
                         </div>
 
@@ -546,20 +571,30 @@ const About = () => {
                         <div>
                             <h4 className="sh-footer-title">Get The App</h4>
                             <div className="sh-app-badges">
-                                <a href="#playstore">
+                                <button
+                                    type="button"
+                                    onClick={() => appAlert.info("The Service Hunt Android app is coming soon to Google Play!")}
+                                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
+                                    aria-label="Get it on Google Play (Coming soon)"
+                                >
                                     <img
                                         src="https://upload.wikimedia.org/wikipedia/commons/a/a0/Get_it_on_Google_play.svg"
                                         alt="Get it on Google Play"
                                         className="sh-app-badge-img"
                                     />
-                                </a>
-                                <a href="#appstore">
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => appAlert.info("The Service Hunt iOS app is coming soon to the App Store!")}
+                                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
+                                    aria-label="Download on the App Store (Coming soon)"
+                                >
                                     <img
                                         src="https://upload.wikimedia.org/wikipedia/commons/5/58/Download_on_the_App_Store_Badge.svg"
                                         alt="Download on the App Store"
                                         className="sh-app-badge-img"
                                     />
-                                </a>
+                                </button>
                             </div>
                         </div>
                     </div>

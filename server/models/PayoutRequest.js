@@ -13,11 +13,23 @@ const payoutRequestSchema = new mongoose.Schema({
     amount: {
         type: Number,
         required: true,
-        min: 1
+        min: 100
     },
     bookingIds: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Booking'
+    }],
+    allocations: [{
+        bookingId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Booking',
+            required: true
+        },
+        amount: {
+            type: Number,
+            required: true,
+            min: 0
+        }
     }],
     status: {
         type: String,

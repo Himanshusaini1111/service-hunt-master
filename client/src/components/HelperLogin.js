@@ -120,10 +120,10 @@ export function HelperLogin() {
                 // Synchronize currentUser so Navbar and /helperpanel recognize the helper
                 const helperUser = {
                     ...savedUser,
-                    _id: helper._id,
-                    name: helper.name,
-                    email: helper.email,
-                    phone: helper.phone,
+                    _id: savedUser?._id || helper._id,
+                    name: helper.name || savedUser?.name,
+                    email: helper.email || savedUser?.email,
+                    phone: helper.phone || savedUser?.phone,
                     isHelper: true,
                     helperId: helper._id,
                     code: helper.code,
@@ -137,7 +137,6 @@ export function HelperLogin() {
                 try {
                     await requestNotificationPermission(helper._id, 'helper');
                 } catch (notifErr) {
-                    console.log('Notification permission request error:', notifErr);
                 }
 
                 message.success('Helper workstation unlocked successfully!');
@@ -314,8 +313,8 @@ export function HelperLogin() {
                                 <p style={{ margin: '0 0 8px 0' }}>
                                     Helper codes are assigned by your registered vendor agency.
                                 </p>
-                                <Link to="/pathner" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>
-                                    Register your agency as a Service Partner â†’
+                                <Link to="/form" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>
+                                    Register your agency as a Service Partner →
                                 </Link>
                             </div>
                         </div>
@@ -528,7 +527,7 @@ function HelperDashboard({ helperData, onLogout }) {
                             if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                                 new Notification(`📢 New Work Assigned!`, {
                                     body: `${count} new work${count > 1 ? 's have' : ' has'} been assigned to you`,
-                                    icon: '/icon-192.png',
+                                    icon: '/logo192.png',
                                     vibrate: [200, 100, 200]
                                 });
                             }
@@ -546,7 +545,6 @@ function HelperDashboard({ helperData, onLogout }) {
             setLastCheckedTime(newCheckedTime);
             localStorage.setItem('helperLastCheckedTime', newCheckedTime);
         } catch (error) {
-            console.log('Error checking new jobs:', error);
         }
     }, [fetchAssignedWorks, newWorkAlert, playNotificationSound, dismissWorkAlert, stopSound]);
 
@@ -620,11 +618,9 @@ function HelperDashboard({ helperData, onLogout }) {
 
             try {
                 onMessageListener().then((payload) => {
-                    console.log('📢 New work notification received:', payload);
                     refreshAll(true);
                 }).catch(() => {});
             } catch (notifErr) {
-                console.log('Push listener error:', notifErr);
             }
 
             // In 1 min it refreshes (60,000 ms)
@@ -702,7 +698,8 @@ function HelperDashboard({ helperData, onLogout }) {
     const toggleSound = () => {
         const newState = !soundEnabled;
         setSoundEnabled(newState);
-        localStorage.setItem('helperSoundEnabled', newState);
+        localStorage.setItem('helperSoundEnabled', String(newState));
+        localStorage.setItem('soundEnabled', String(newState));
 
         if (!newState && isPlayingSound) {
             stopSound();
@@ -814,7 +811,7 @@ function HelperDashboard({ helperData, onLogout }) {
         } else if (work.locationType === 'Rental') {
             let address = `Pickup: ${work.pickupAddress || 'N/A'}`;
             if (work.dropAddress) {
-                address += ` â†’ Drop: ${work.dropAddress}`;
+                address += ` → Drop: ${work.dropAddress}`;
             }
             if (work.returnTrip) {
                 address += ' (Round Trip)';

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { appAlert } from '../utils/appAlert';
 import './SuperAdminDashboard.css';
 
 // Material Icons
@@ -22,6 +23,20 @@ const SuperAdminDashboard = () => {
     });
 
     const superAdminUserId = currentUser?._id || currentUser?.id || '';
+    const authToken = localStorage.getItem('authToken') || '';
+    const isAuthorizedSuperAdmin = Boolean(
+        authToken &&
+        currentUser &&
+        (currentUser.role === 'superadmin' || currentUser.isSuperAdmin)
+    );
+
+    const authFetch = useCallback((url, options = {}) => {
+        const headers = {
+            ...(options.headers || {}),
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        };
+        return fetch(url, { ...options, headers });
+    }, [authToken]);
 
     // Main States
     const [activeTab, setActiveTab] = useState(0);
@@ -55,19 +70,23 @@ const SuperAdminDashboard = () => {
 
     // Fetch Dashboard Statistics
     const fetchDashboardStats = useCallback(async () => {
+        if (!isAuthorizedSuperAdmin) return;
         try {
-            const res = await fetch(`/api/superadmin/dashboard?userid=${superAdminUserId}`);
+            const res = await authFetch(`/api/superadmin/dashboard?userid=${superAdminUserId}`);
             const data = await res.json();
             if (data.success) {
                 setStats(data.stats);
+            } else if (res.status === 401 || res.status === 403) {
+                setErrorMsg(data.message || 'Access denied. Super Admin login required.');
             }
         } catch (err) {
             console.error('Error fetching dashboard stats:', err);
         }
-    }, [superAdminUserId]);
+    }, [isAuthorizedSuperAdmin, authFetch, superAdminUserId]);
 
     // Fetch Entities based on active tab
     const fetchEntities = useCallback(async () => {
+        if (!isAuthorizedSuperAdmin) return;
         setLoading(true);
         const endpoints = [
             'vendors',   // 0: Admins / Providers
@@ -93,7 +112,7 @@ const SuperAdminDashboard = () => {
         }
 
         try {
-            const res = await fetch(url);
+            const res = await authFetch(url);
             const data = await res.json();
             if (data.success) {
                 setEntities({
@@ -112,7 +131,7 @@ const SuperAdminDashboard = () => {
         } finally {
             setLoading(false);
         }
-    }, [activeTab, page, limit, search, statusFilter, categoryFilter, superAdminUserId]);
+    }, [isAuthorizedSuperAdmin, authFetch, activeTab, page, limit, search, statusFilter, categoryFilter, superAdminUserId]);
 
     useEffect(() => {
         fetchDashboardStats();
@@ -128,7 +147,7 @@ const SuperAdminDashboard = () => {
         setSelectedAdminDetails(null);
         setAdminSubTab('services');
         try {
-            const res = await fetch(`/api/superadmin/vendor/${adminId}/details?userid=${superAdminUserId}`);
+            const res = await authFetch(`/api/superadmin/vendor/${adminId}/details?userid=${superAdminUserId}`);
             const data = await res.json();
             if (data.success) {
                 setSelectedAdminDetails(data);
@@ -147,7 +166,7 @@ const SuperAdminDashboard = () => {
     const handleToggleServiceVisibility = async (serviceId, e) => {
         if (e) e.stopPropagation();
         try {
-            const res = await fetch(`/api/superadmin/services/${serviceId}/toggle-visibility?userid=${superAdminUserId}`, {
+            const res = await authFetch(`/api/superadmin/services/${serviceId}/toggle-visibility?userid=${superAdminUserId}`, {
                 method: 'PUT'
             });
             const data = await res.json();
@@ -168,9 +187,16 @@ const SuperAdminDashboard = () => {
 
     // Convert Partner Application to Vendor / Admin
     const handleConvertPartner = async (partnerId) => {
-        if (!window.confirm("Approve and convert this partner application to an official Admin/Vendor account?")) return;
+        const confirmed = await appAlert.confirm({
+            title: "Approve Partner Application",
+            message: "Approve and convert this partner application to an official Admin/Vendor account?",
+            confirmText: "Approve & Convert",
+            cancelText: "Cancel",
+            type: "info"
+        });
+        if (!confirmed) return;
         try {
-            const res = await fetch(`/api/superadmin/pathner-to-vendor/${partnerId}?userid=${superAdminUserId}`, {
+            const res = await authFetch(`/api/superadmin/pathner-to-vendor/${partnerId}?userid=${superAdminUserId}`, {
                 method: 'POST'
             });
             const data = await res.json();
@@ -196,7 +222,7 @@ const SuperAdminDashboard = () => {
         }
 
         try {
-            const res = await fetch(`/api/superadmin/payouts/${payoutToApprove._id}/approve?userid=${superAdminUserId}`, {
+            const res = await authFetch(`/api/superadmin/payouts/${payoutToApprove._id}/approve?userid=${superAdminUserId}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -228,7 +254,7 @@ const SuperAdminDashboard = () => {
     const handleRejectPayout = async () => {
         if (!payoutToReject) return;
         try {
-            const res = await fetch(`/api/superadmin/payouts/${payoutToReject._id}/reject?userid=${superAdminUserId}`, {
+            const res = await authFetch(`/api/superadmin/payouts/${payoutToReject._id}/reject?userid=${superAdminUserId}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -256,9 +282,16 @@ const SuperAdminDashboard = () => {
 
     // Generic Delete
     const handleDeleteEntity = async (entityType, id, name) => {
-        if (!window.confirm(`Are you sure you want to delete ${name || entityType}? This action cannot be undone.`)) return;
+        const confirmed = await appAlert.confirm({
+            title: "Confirm Delete",
+            message: `Are you sure you want to delete ${name || entityType}? This action cannot be undone.`,
+            confirmText: "Delete",
+            cancelText: "Cancel",
+            type: "danger"
+        });
+        if (!confirmed) return;
         try {
-            const res = await fetch(`/api/superadmin/${entityType}/${id}?userid=${superAdminUserId}`, {
+            const res = await authFetch(`/api/superadmin/${entityType}/${id}?userid=${superAdminUserId}`, {
                 method: 'DELETE'
             });
             const data = await res.json();
@@ -287,6 +320,28 @@ const SuperAdminDashboard = () => {
         { label: 'Registered Users', count: stats?.totalUsers || 0, icon: <Person fontSize="small" /> },
         { label: 'Partner Applications', count: stats?.totalPathners || 0, icon: <Receipt fontSize="small" /> }
     ];
+
+    if (!isAuthorizedSuperAdmin) {
+        return (
+            <div className="sad-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 24 }}>
+                <div style={{ maxWidth: 460, width: '100%', background: '#1e293b', color: '#f8fafc', borderRadius: 16, padding: 32, textAlign: 'center', border: '1px solid #334155', boxShadow: '0 20px 40px rgba(0,0,0,0.35)' }}>
+                    <div style={{ fontSize: 42, marginBottom: 12 }}>🔒</div>
+                    <h2 style={{ margin: '0 0 8px 0', fontSize: 22 }}>Access Denied</h2>
+                    <p style={{ color: '#94a3b8', fontSize: 14, marginBottom: 24 }}>
+                        Super Admin authentication is required to access this control center.
+                    </p>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                        <button className="sad-btn sad-btn-primary" onClick={() => navigate('/login')}>
+                            Go to Login
+                        </button>
+                        <button className="sad-btn sad-btn-secondary" onClick={() => navigate('/home')}>
+                            Back to App
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="sad-wrapper">
@@ -653,7 +708,7 @@ const SuperAdminDashboard = () => {
                                                     >
                                                         🔍 Inspect Details
                                                     </button>
-                                                    {admin.role !== 'superadmin' && admin.email !== 'himanshufa875@gmail.com' && (
+                                                    {admin.role !== 'superadmin' && admin._id !== superAdminUserId && (
                                                         <button
                                                             className="sad-btn sad-btn-danger sad-btn-sm"
                                                             onClick={() => handleDeleteEntity('vendor', admin._id, admin.name)}

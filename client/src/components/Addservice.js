@@ -315,7 +315,62 @@ export function Addservice({ userId, editingService = null, onCancelEdit, onServ
             "Glass and Mirror Repair", "Smart Home Setup"
         ],
         "Event & Party Planning Services": [
-            "Wedding Planner"
+            "Wedding Planning", "Birthday Party Planning", "Corporate Event Planning",
+            "Catering Service", "Decor and Theme Setup", "Photography and Videography",
+            "Entertainment", "Venue Booking", "Invitation Design", "Sound and Lighting Setup"
+        ],
+        "Entertainment & Ticket Booking": [
+            "Movie Ticket Booking", "Concert and Show Tickets", "Sports Event Tickets",
+            "Amusement Park Tickets", "Theater and Play Tickets", "Event Passes",
+            "Online Streaming Subscriptions", "Gaming Zone Access"
+        ],
+        "Health & Wellness Services": [
+            "Gym Memberships", "Yoga and Meditation Classes", "Diet and Nutrition Counseling",
+            "Spa and Massage Services", "Physiotherapy", "Mental Health Counseling",
+            "Home Healthcare", "Personal Training", "Wellness Retreats"
+        ],
+        "Transportation & Travel Services": [
+            "Cab and Taxi Services", "Car Rental", "Airport Transfers",
+            "Bus and Train Ticket Bookings", "Flight Ticket Booking",
+            "Tour Packages", "Bike Rentals"
+        ],
+        "Education & Skill Development": [
+            "Online Courses", "Tutoring Services", "Workshops and Webinars",
+            "Certification Programs", "Test Preparation", "Language Classes",
+            "Career Counseling"
+        ],
+        "Property & Space Rental": [
+            "Office Space Rental", "Event Venue Booking", "Vacation Rentals",
+            "Warehouse Rental", "Shop Rental", "Furniture Rental"
+        ],
+        "Auto & Vehicle Services": [
+            "Car Wash and Detailing", "Vehicle Repair", "Towing Services",
+            "Bike Servicing", "Tire Replacement", "Battery Replacement",
+            "Insurance Renewal"
+        ],
+        "Home Shifting & Moving Services": [
+            "Packing and Moving", "Transportation Services", "Packing Material Supply",
+            "Storage Solutions", "Pet Relocation", "International Relocation"
+        ],
+        "Religious & Pooja Services": [
+            "Pooja Arrangements", "Temple Visits", "Religious Event Planning",
+            "Astrology Services", "Religious Item Delivery"
+        ],
+        "Agriculture & Farming Services": [
+            "Farm Equipment Rental", "Crop Consulting", "Organic Farming Supplies",
+            "Irrigation Solutions", "Farm Labor Services"
+        ],
+        "Emergency & On-Demand Services": [
+            "Ambulance Services", "Locksmith Services", "Electrician on Call",
+            "Plumber on Call", "Medical Assistance", "Towing Services"
+        ],
+        "Security & Surveillance Services": [
+            "CCTV Installation", "Security Guards", "Alarm Systems",
+            "Smart Locks", "Cybersecurity Services"
+        ],
+        "Senior Citizen & Special Care Services": [
+            "Home Nursing Care", "Physiotherapy", "Companion Services",
+            "Medical Equipment Rental", "Meal Delivery"
         ]
     };
 

@@ -1,6 +1,9 @@
 import React, { useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import axios from "axios";
 import Navbar from "../components/Navbar";
+import { appAlert } from "../utils/appAlert";
+import { signOutNativeGoogle } from "../utils/nativeAuth";
 import "./Profilescreen.css";
 
 // Crisp SVG Icons
@@ -14,7 +17,9 @@ import {
     FaStore,
     FaArrowRight,
     FaCheckCircle,
-    FaIdBadge
+    FaIdBadge,
+    FaTrashAlt,
+    FaFileContract
 } from "react-icons/fa";
 
 function Profilescreen() {
@@ -31,18 +36,61 @@ function Profilescreen() {
         return null;
     }
 
-    const logout = () => {
-        localStorage.removeItem("currentUser");
-        localStorage.removeItem("selectedLocation");
+    const logout = async () => {
+        try {
+            const fcmToken = localStorage.getItem("fcmToken");
+            if (fcmToken && user?._id) {
+                await axios.post("/api/users/remove-fcm-token", {
+                    token: fcmToken,
+                    userId: user._id
+                });
+            }
+        } catch (err) {
+            // Proceed with logout even if token removal fails
+        }
+        [
+            "currentUser",
+            "authToken",
+            "helperToken",
+            "helperIsOnline",
+            "helperNotifiedWorks",
+            "helperLastCheckedTime",
+            "adminNotifiedBookings",
+            "adminLastCheckedTime",
+            "sh_lastCheckedTime",
+            "sh_recent_notifications",
+            "selectedLocation",
+            "fcmToken"
+        ].forEach((key) => localStorage.removeItem(key));
+        await signOutNativeGoogle();
         window.location.href = "/login";
+    };
+
+    const handleDeleteAccount = async () => {
+        const confirmed = await appAlert.confirm({
+            title: "Delete Account Permanently?",
+            text: "Your Service Hunt profile and saved notification tokens will be permanently deleted. This cannot be undone.",
+            icon: "warning",
+            confirmButtonText: "Yes, Delete Account",
+            cancelButtonText: "Cancel",
+            isDestructive: true
+        });
+        if (!confirmed) return;
+
+        try {
+            await axios.delete("/api/users/delete-account");
+            await logout();
+        } catch (err) {
+            appAlert.error(
+                err.response?.data?.message || "Failed to delete account. Please try again.",
+                { title: "Delete Failed" }
+            );
+        }
     };
 
     const isVendor = Boolean(user.role === 'vendor' || user.isVendor);
     const isAdmin = Boolean(user.role === 'admin' || user.isAdmin);
-    const isSuperAdmin = Boolean(
-        user.email === 'himanshufa875@gmail.com' &&
-        (user.role === 'superadmin' || user.isAdmin)
-    );
+    const isSuperAdmin = Boolean(user.role === 'superadmin' || user.isSuperAdmin);
 
     const getRoleInfo = () => {
         if (isSuperAdmin) return { text: "Super Admin", className: "superadmin" };
@@ -162,7 +210,7 @@ function Profilescreen() {
                         </Link>
 
                         {isVendor && (
-                            <Link to="/vendor-dashboard" className="sh-shortcut-card">
+                            <Link to="/adminscreen" className="sh-shortcut-card">
                                 <div className="sh-shortcut-content">
                                     <div className="sh-shortcut-icon-box purple">
                                         <FaStore />
@@ -205,8 +253,54 @@ function Profilescreen() {
                                 <FaArrowRight className="sh-shortcut-arrow" />
                             </Link>
                         )}
+
+                        <Link to="/privacy-policy" className="sh-shortcut-card">
+                            <div className="sh-shortcut-content">
+                                <div className="sh-shortcut-icon-box indigo">
+                                    <FaFileContract />
+                                </div>
+                                <div>
+                                    <h3 className="sh-shortcut-title">Privacy Policy</h3>
+                                    <p className="sh-shortcut-desc">How we protect and use your data</p>
+                                </div>
+                            </div>
+                            <FaArrowRight className="sh-shortcut-arrow" />
+                        </Link>
                     </div>
                 </section>
+
+                {/* 4. Danger Zone — Account Deletion (Play Store Policy) */}
+                {!isSuperAdmin && (
+                    <section className="sh-profile-section-card" style={{ borderColor: "#fecaca" }}>
+                        <h2 className="sh-profile-section-title" style={{ color: "#dc2626" }}>
+                            <FaTrashAlt />
+                            <span>Delete Account</span>
+                        </h2>
+                        <p style={{ fontSize: "0.9rem", color: "#64748b", margin: "0 0 14px" }}>
+                            Permanently delete your Service Hunt account and remove your personal profile data.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={handleDeleteAccount}
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                backgroundColor: "#dc2626",
+                                color: "#ffffff",
+                                border: "none",
+                                borderRadius: "8px",
+                                padding: "10px 18px",
+                                fontWeight: 600,
+                                fontSize: "0.9rem",
+                                cursor: "pointer"
+                            }}
+                        >
+                            <FaTrashAlt />
+                            <span>Delete My Account</span>
+                        </button>
+                    </section>
+                )}
             </main>
         </div>
     );

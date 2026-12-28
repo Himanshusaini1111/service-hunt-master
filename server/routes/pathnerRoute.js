@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const Pathner = require("../models/pathner");
+const { requireSuperAdmin } = require("../middleware/auth");
 
 router.post("/", async (req, res) => {
     const { serviceName, ownerDetails, emailDetails, phoneNumber, address, typeOfService } = req.body;
@@ -22,7 +23,7 @@ router.post("/", async (req, res) => {
     }
 });
 
-router.get("/getallpathners", async (req, res) => {
+router.get("/getallpathners", requireSuperAdmin, async (req, res) => {
     try {
         const pathners = await Pathner.find({});
         res.status(200).json(pathners);
@@ -31,7 +32,7 @@ router.get("/getallpathners", async (req, res) => {
     }
 });
 
-router.post("/deletepathner", async (req, res) => {
+router.post("/deletepathner", requireSuperAdmin, async (req, res) => {
     const { pathnerId } = req.body;
 
     try {

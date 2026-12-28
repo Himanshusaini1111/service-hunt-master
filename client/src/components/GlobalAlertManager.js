@@ -17,9 +17,13 @@ export default function GlobalAlertManager() {
     const originalTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'Service Hunt');
     const titleBlinkIntervalRef = useRef(null);
     const pollingIntervalRef = useRef(null);
-    const notifiedIdsRef = useRef(new Set());
+    const adminNotifiedIdsRef = useRef(new Set());
+    const helperNotifiedIdsRef = useRef(new Set());
     const lastCheckedTimeRef = useRef(
         localStorage.getItem('sh_lastCheckedTime') || (Date.now() - 60000).toString()
+    );
+    const helperLastCheckedTimeRef = useRef(
+        localStorage.getItem('helperLastCheckedTime') || (Date.now() - 60000).toString()
     );
 
     // Stop flashing tab title
@@ -86,8 +90,8 @@ export default function GlobalAlertManager() {
         try {
             const notif = new Notification(title, {
                 body,
-                icon: '/icon-192.png',
-                badge: '/icon-192.png',
+                icon: '/logo192.png',
+                badge: '/logo192.png',
                 requireInteraction: true,
                 tag: 'service-hunt-live-alert',
                 vibrate: [250, 100, 250, 100, 250]
@@ -100,7 +104,6 @@ export default function GlobalAlertManager() {
                 if (link) navigate(link);
             };
         } catch (e) {
-            console.log('Desktop notification error:', e);
         }
     }, [navigate, handleDismiss]);
 
@@ -114,7 +117,11 @@ export default function GlobalAlertManager() {
         count = 1,
         link = '/admin'
     }) => {
-        const soundEnabled = localStorage.getItem('soundEnabled') !== 'false';
+        const globalSoundEnabled = localStorage.getItem('soundEnabled') !== 'false';
+        const roleSoundEnabled = roleType === 'helper'
+            ? localStorage.getItem('helperSoundEnabled') !== 'false'
+            : localStorage.getItem('adminSoundEnabled') !== 'false';
+        const soundEnabled = globalSoundEnabled && roleSoundEnabled;
 
         // Play loud looping audio alarm
         if (soundEnabled) {
@@ -167,11 +174,11 @@ export default function GlobalAlertManager() {
 
     // Polling engine active everywhere across the web app
     useEffect(() => {
-        // Load notified IDs from storage
+        // Load admin & helper notified IDs separately (avoid cross-polluting keys)
         const savedAdminNotified = JSON.parse(localStorage.getItem('adminNotifiedBookings') || '[]');
         const savedHelperNotified = JSON.parse(localStorage.getItem('helperNotifiedWorks') || '[]');
-        savedAdminNotified.forEach(id => notifiedIdsRef.current.add(id));
-        savedHelperNotified.forEach(id => notifiedIdsRef.current.add(id));
+        savedAdminNotified.forEach(id => adminNotifiedIdsRef.current.add(id));
+        savedHelperNotified.forEach(id => helperNotifiedIdsRef.current.add(id));
 
         const checkLiveUpdates = async () => {
             const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
@@ -191,11 +198,11 @@ export default function GlobalAlertManager() {
                     });
 
                     const bookings = Array.isArray(response.data) ? response.data : [];
-                    const trulyNew = bookings.filter(b => !notifiedIdsRef.current.has(b._id));
+                    const trulyNew = bookings.filter(b => !adminNotifiedIdsRef.current.has(b._id));
 
                     if (trulyNew.length > 0) {
-                        trulyNew.forEach(b => notifiedIdsRef.current.add(b._id));
-                        localStorage.setItem('adminNotifiedBookings', JSON.stringify([...notifiedIdsRef.current]));
+                        trulyNew.forEach(b => adminNotifiedIdsRef.current.add(b._id));
+                        localStorage.setItem('adminNotifiedBookings', JSON.stringify([...adminNotifiedIdsRef.current]));
 
                         const unacceptedAlertBookings = trulyNew.filter(b => 
                             (b.alertIfNoOneAccepts || b.serviceid?.alertIfNoOneAccepts || (!b.useOwn && (!b.assignedHelpers || b.assignedHelpers.length === 0))) && 
@@ -236,15 +243,16 @@ export default function GlobalAlertManager() {
                 if (helperOnline && token) {
                     try {
                         const response = await axios.get('/api/helper/check-new-works', {
-                            headers: { Authorization: `Bearer ${token}` }
+                            headers: { Authorization: `Bearer ${token}` },
+                            params: { lastCheckedTime: helperLastCheckedTimeRef.current }
                         });
 
                         const works = Array.isArray(response.data?.works) ? response.data.works : [];
-                        const trulyNewWorks = works.filter(w => !notifiedIdsRef.current.has(w._id));
+                        const trulyNewWorks = works.filter(w => !helperNotifiedIdsRef.current.has(w._id));
 
                         if (trulyNewWorks.length > 0) {
-                            trulyNewWorks.forEach(w => notifiedIdsRef.current.add(w._id));
-                            localStorage.setItem('helperNotifiedWorks', JSON.stringify([...notifiedIdsRef.current]));
+                            trulyNewWorks.forEach(w => helperNotifiedIdsRef.current.add(w._id));
+                            localStorage.setItem('helperNotifiedWorks', JSON.stringify([...helperNotifiedIdsRef.current]));
 
                             const firstWork = trulyNewWorks[0];
                             const serviceName = firstWork?.service || firstWork?.serviceid?.name || 'Assigned Job';
@@ -259,6 +267,10 @@ export default function GlobalAlertManager() {
                                 link: '/helperlogin'
                             });
                         }
+
+                        const nextHelperTime = Date.now().toString();
+                        helperLastCheckedTimeRef.current = nextHelperTime;
+                        localStorage.setItem('helperLastCheckedTime', nextHelperTime);
                     } catch (err) {
                         // Ignore transient network errors
                     }

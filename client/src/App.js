@@ -22,6 +22,9 @@ import MyOrders from './components/Order';
 import { NotificationProvider } from './components/NotificationContext';
 import ToastNotificationContainer from './components/ToastNotification';
 import GlobalAlertManager from './components/GlobalAlertManager';
+import MobileAppBridge from './components/MobileAppBridge';
+import PrivacyPolicy from './screen/PrivacyPolicy';
+import DeleteAccount from './screen/DeleteAccount';
 
 function App() {
   return (
@@ -29,6 +32,7 @@ function App() {
       <NotificationProvider>
         <ToastNotificationContainer />
         <BrowserRouter>
+          <MobileAppBridge />
           <GlobalAlertManager />
           <Routes>
             <Route path="/" element={<LandingPage />} />
@@ -51,6 +55,8 @@ function App() {
             <Route path="/helperlogin" element={<HelperLogin />} />
             <Route path="/superadmin" element={<SuperAdminDashboard />} />
             <Route path="/myorders" element={<MyOrders />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
           </Routes>
         </BrowserRouter>
       </NotificationProvider>

@@ -4,6 +4,7 @@ const router = express.Router();
 const Helper = require("../models/Helper");
 const Booking = require("../models/booking");
 const User = require("../models/user");
+const { getJwtSecret } = require("../middleware/auth");
 
 // Middleware to authenticate helper
 const authenticateHelper = async (req, res, next) => {
@@ -17,7 +18,7 @@ const authenticateHelper = async (req, res, next) => {
             });
         }
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+        const decoded = jwt.verify(token, getJwtSecret());
         const helper = await Helper.findById(decoded.helperId);
         
         if (!helper) {
@@ -179,7 +180,7 @@ router.post('/login', async (req, res) => {
 
         const token = jwt.sign(
             { helperId: helper._id, code: helper.code },
-            process.env.JWT_SECRET || 'your-secret-key',
+            getJwtSecret(),
             { expiresIn: '7d' }
         );
 
@@ -211,15 +212,20 @@ router.post('/login', async (req, res) => {
 router.get('/check-new-works', authenticateHelper, async (req, res) => {
     try {
         const helperId = req.helper._id;
-        const { lastId } = req.query;
+        const { lastId, lastCheckedTime } = req.query;
         
         let filter = { 
             assignedHelpers: { $in: [helperId] },
             status: { $in: ['assigned', 'booked'] }  // Show newly assigned or booked works
         };
         
-        // Only get works newer than lastId
-        if (lastId && lastId !== 'null' && lastId !== 'undefined' && lastId !== '') {
+        // Prefer timestamp filtering when provided by frontend polling
+        if (lastCheckedTime && lastCheckedTime !== 'null' && lastCheckedTime !== 'undefined' && lastCheckedTime !== '') {
+            const parsedTime = parseInt(lastCheckedTime, 10);
+            if (!isNaN(parsedTime)) {
+                filter.createdAt = { $gt: new Date(parsedTime) };
+            }
+        } else if (lastId && lastId !== 'null' && lastId !== 'undefined' && lastId !== '') {
             filter._id = { $gt: lastId };
         }
         
@@ -228,7 +234,7 @@ router.get('/check-new-works', authenticateHelper, async (req, res) => {
             .sort({ createdAt: -1 })
             .limit(10);
         
-        console.log(`Found ${works.length} new works for helper ${helperId}, lastId: ${lastId}`);
+        console.log(`Found ${works.length} new works for helper ${helperId}`);
         
         res.json({ success: true, works });
     } catch (error) {

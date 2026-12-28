@@ -1,0 +1,363 @@
+.vendor-profile-container {
+    padding: 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Path Header Styles */
+.vendor-profile-container .profile-path-header {
+    background: white;
+    border-radius: 12px;
+    padding: 15px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+.vendor-profile-container .path-container {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vendor-profile-container .path-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #f8f9fa;
+    color: #666;
+    transition: all 0.3s ease;
+    cursor: default;
+}
+
+.vendor-profile-container .path-item.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.vendor-profile-container .path-icon {
+    font-size: 16px;
+}
+
+.vendor-profile-container .path-text {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.vendor-profile-container .path-separator {
+    color: #999;
+    font-size: 18px;
+    font-weight: 300;
+}
+
+/* Profile Header Styles */
+.vendor-profile-container .profile-header {
+    background: white;
+    border-radius: 20px;
+    margin-bottom: 24px;
+    padding: 30px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    position: relative;
+    overflow: hidden;
+}
+
+.vendor-profile-container .profile-header::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 150px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    opacity: 0.1;
+}
+
+.vendor-profile-container .profile-avatar-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    flex-wrap: wrap;
+    position: relative;
+}
+
+.vendor-profile-container .profile-avatar {
+    position: relative;
+    width: 130px;
+    height: 130px;
+}
+
+.vendor-profile-container .avatar-image {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 4px solid white;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+}
+
+.vendor-profile-container .avatar-placeholder {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+    color: white;
+    border: 4px solid white;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+}
+
+.vendor-profile-container .avatar-upload {
+    position: absolute;
+    bottom: 5px;
+    right: 5px;
+    background: white;
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.vendor-profile-container .profile-info {
+    flex: 1;
+}
+
+.vendor-profile-container .profile-name {
+    margin: 0 0 10px 0;
+    font-size: 32px;
+    font-weight: 600;
+    color: #333;
+}
+
+.vendor-profile-container .profile-badges {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.vendor-profile-container .profile-rating {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vendor-profile-container .rating-text {
+    color: #666;
+    font-size: 14px;
+}
+
+.vendor-profile-container .edit-profile-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+    border-radius: 8px;
+    padding: 8px 20px;
+    font-weight: 500;
+    transition: all 0.3s ease;
+}
+
+.vendor-profile-container .edit-profile-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+}
+
+/* Statistics Cards */
+.vendor-profile-container .stats-row {
+    margin-bottom: 24px;
+}
+
+.vendor-profile-container .stat-card {
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s ease;
+}
+
+.vendor-profile-container .stat-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+}
+
+.vendor-profile-container .stat-content {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.vendor-profile-container .stat-icon-wrapper {
+    width: 50px;
+    height: 50px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+.vendor-profile-container .stat-info {
+    flex: 1;
+}
+
+.vendor-profile-container .stat-label {
+    color: #666;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.vendor-profile-container .stat-value {
+    font-size: 24px;
+    font-weight: 600;
+    color: #333;
+}
+
+/* Profile Details Card */
+.vendor-profile-container .profile-details-card {
+    border-radius: 20px;
+    margin-bottom: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+}
+
+.vendor-profile-container .profile-details-card .ant-card-head {
+    border-bottom: 1px solid #f0f0f0;
+    padding: 0 20px;
+}
+
+.vendor-profile-container .profile-details-card .ant-card-head-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+}
+
+.vendor-profile-container .profile-descriptions {
+    background: #fafafa;
+}
+
+.vendor-profile-container .description-icon {
+    margin-right: 8px;
+    color: #667eea;
+}
+
+.vendor-profile-container .skills-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* Pathner Details Card */
+.vendor-profile-container .pathner-details-card {
+    border-radius: 20px;
+    margin-bottom: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    border-left: 4px solid #52c41a;
+}
+
+.vendor-profile-container .pathner-details-card .ant-card-head {
+    border-bottom: 1px solid #f0f0f0;
+    padding: 0 20px;
+}
+
+.vendor-profile-container .pathner-details-card .ant-card-head-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+}
+
+.vendor-profile-container .pathner-info-item {
+    background: #f8f9fa;
+    border-radius: 12px;
+    padding: 15px;
+    transition: all 0.3s ease;
+}
+
+.vendor-profile-container .pathner-info-item:hover {
+    background: #f0f2f5;
+}
+
+.vendor-profile-container .pathner-label {
+    color: #666;
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+.vendor-profile-container .pathner-value {
+    color: #333;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.vendor-profile-container .status-tag {
+    font-size: 14px;
+    padding: 4px 12px;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .vendor-profile-container {
+        padding: 12px;
+    }
+
+    .vendor-profile-container .profile-avatar-wrapper {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .vendor-profile-container .profile-info {
+        text-align: center;
+    }
+
+    .vendor-profile-container .profile-badges {
+        justify-content: center;
+    }
+
+    .vendor-profile-container .profile-rating {
+        justify-content: center;
+    }
+
+    .vendor-profile-container .edit-profile-btn {
+        margin: 0 auto;
+    }
+
+    .vendor-profile-container .path-container {
+        justify-content: center;
+    }
+
+    .vendor-profile-container .stat-content {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+
+/* Animation for cards */
+.vendor-profile-container .profile-header,
+.vendor-profile-container .stat-card,
+.vendor-profile-container .profile-details-card,
+.vendor-profile-container .pathner-details-card {
+    animation: slideIn 0.5s ease-out;
+    animation-fill-mode: both;
+}
+
+.vendor-profile-container .profile-header { animation-delay: 0.1s; }
+.vendor-profile-container .stat-card:nth-child(1) { animation-delay: 0.2s; }
+.vendor-profile-container .stat-card:nth-child(2) { animation-delay: 0.3s; }
+.vendor-profile-container .stat-card:nth-child(3) { animation-delay: 0.4s; }
+.vendor-profile-container .stat-card:nth-child(4) { animation-delay: 0.5s; }
+.vendor-profile-container .profile-details-card { animation-delay: 0.6s; }
+.vendor-profile-container .pathner-details-card { animation-delay: 0.7s; }
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

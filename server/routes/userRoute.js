@@ -1,35 +1,81 @@
 const express = require("express");
+const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const router = express.Router();
 const User = require("../models/user");
 const { OAuth2Client } = require('google-auth-library');
+const { isSuperAdminUser, signUserToken, requireUser, requireSuperAdmin } = require("../middleware/auth");
+
+const BCRYPT_HASH_REGEX = /^\$2[aby]\$\d{2}\$/;
+const SALT_ROUNDS = 10;
 
 const googleClient = new OAuth2Client({
   clientId: process.env.GOOGLE_CLIENT_ID,
-  // Optional: Add client secret if needed
   clientSecret: process.env.GOOGLE_CLIENT_SECRET,
 });
+
+function buildSafeUserResponse(user, extra = {}) {
+  const superAdmin = isSuperAdminUser(user);
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    isAdmin: user.isAdmin,
+    isSuperAdmin: superAdmin,
+    role: superAdmin ? 'superadmin' : user.role,
+    phone: user.phone,
+    address: user.address,
+    profileImage: user.profileImage,
+    ...extra
+  };
+}
+
+function timingSafeEqualString(a, b) {
+  const bufA = Buffer.from(String(a));
+  const bufB = Buffer.from(String(b));
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 // Regular registration
 router.post("/register", async (req, res) => {
   const { name, email, password } = req.body;
 
   try {
+    if (!name || !name.trim() || !email || !email.trim() || !password) {
+      return res.status(400).json({ message: "Name, email, and password are required" });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Check if user already exists
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(400).json({ message: "User already exists" });
     }
 
-    // Create new user
-    const newUser = new User({ name, email, password });
+    // Hash password with bcryptjs before storing
+    const hashedPassword = await bcrypt.hash(String(password), SALT_ROUNDS);
+
+    // Create new user with lowest-privilege role
+    const newUser = new User({
+      name: name.trim(),
+      email: normalizedEmail,
+      password: hashedPassword,
+      isAdmin: false,
+      role: 'user'
+    });
     await newUser.save();
 
-    res.status(201).json({ 
-      _id: newUser._id,
-      name: newUser.name,
-      email: newUser.email,
-      isAdmin: newUser.isAdmin,
-      role: newUser.role,
-      message: "User Registered Successfully" 
+    const token = signUserToken(newUser);
+
+    res.status(201).json({
+      ...buildSafeUserResponse(newUser),
+      token,
+      message: "User Registered Successfully"
     });
   } catch (error) {
     console.error("Registration Error:", error);
@@ -40,32 +86,40 @@ router.post("/register", async (req, res) => {
 // Regular login
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
-  console.log("Login Attempt:", email);
 
   try {
-    const user = await User.findOne({ email });
-    console.log("Found User:", user ? "Yes" : "No");
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email and password are required" });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({
+      email: { $regex: new RegExp(`^${normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+    });
 
     if (!user) {
-      return res.status(400).json({ message: "User not found" });
+      return res.status(400).json({ message: "Invalid email or password" });
     }
 
-    if (user.password !== password) {
-      return res.status(400).json({ message: "Invalid password" });
+    let passwordMatches = false;
+    if (BCRYPT_HASH_REGEX.test(user.password)) {
+      passwordMatches = await bcrypt.compare(String(password), user.password);
+    } else {
+      // Legacy plaintext password migration: compare safely and upgrade to bcrypt on success
+      passwordMatches = timingSafeEqualString(user.password, String(password));
+      if (passwordMatches) {
+        user.password = await bcrypt.hash(String(password), SALT_ROUNDS);
+        await user.save();
+      }
     }
 
-    // Send user data without password
-    const userData = {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      role: user.role,
-      phone: user.phone,
-      address: user.address,
-      profileImage: user.profileImage
-    };
-    
+    if (!passwordMatches) {
+      return res.status(400).json({ message: "Invalid email or password" });
+    }
+
+    const token = signUserToken(user);
+    const userData = buildSafeUserResponse(user, { token });
+
     res.send(userData);
   } catch (error) {
     console.error("Login Error:", error);
@@ -74,85 +128,77 @@ router.post("/login", async (req, res) => {
 });
 
 // Google Login Endpoint
-// Google Login Endpoint - FIXED VERSION
 router.post("/google-login", async (req, res) => {
   const { credential } = req.body;
 
   try {
-    console.log("=== STARTING GOOGLE LOGIN ===");
-    
-    // Step 1: Decode the token to see what audience it actually has
-    const base64Payload = credential.split('.')[1];
-    const decodedPayload = JSON.parse(Buffer.from(base64Payload, 'base64').toString());
-    const tokenAudience = decodedPayload.aud;
-    
-    console.log("Token audience (aud):", tokenAudience);
-    console.log("Server GOOGLE_CLIENT_ID:", process.env.GOOGLE_CLIENT_ID);
-    
-    // Step 2: Verify the token using the audience from the token itself
-    // This is the critical fix - use what Google actually sent
+    if (!credential) {
+      return res.status(400).json({ message: "Google credential token is required" });
+    }
+
+    const expectedClientId = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID.trim();
+    if (!expectedClientId) {
+      return res.status(500).json({
+        message: "Google authentication is not configured on the server (missing GOOGLE_CLIENT_ID)"
+      });
+    }
+
+    // Strictly verify the Google ID token against the configured server GOOGLE_CLIENT_ID
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
-      audience: tokenAudience,  // Use the token's own audience
+      audience: expectedClientId,
     });
-    
+
     const payload = ticket.getPayload();
-    const { email, name, picture, sub: googleId } = payload;
-    
-    console.log("Token verified successfully for:", email);
-    
-    // Step 3: Check if user exists or create new one
-    let user = await User.findOne({ email });
-    
+    if (!payload || !payload.email || payload.email_verified === false) {
+      return res.status(401).json({ message: "Google account email is not verified" });
+    }
+
+    const { email, name, picture } = payload;
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check if user exists or create new one
+    let user = await User.findOne({ email: normalizedEmail });
+
     if (!user) {
+      // Never store googleId as a password; generate a random hashed secret instead
+      const randomPassword = crypto.randomBytes(32).toString('hex');
+      const hashedRandomPassword = await bcrypt.hash(randomPassword, SALT_ROUNDS);
+
       user = new User({
-        name: name,
-        email: email,
-        password: googleId,
-        profileImage: picture,
+        name: name || normalizedEmail.split('@')[0],
+        email: normalizedEmail,
+        password: hashedRandomPassword,
+        profileImage: picture || '',
         isAdmin: false,
         role: 'user'
       });
       await user.save();
-      console.log("New user created:", email);
-    } else {
-      if (picture && !user.profileImage) {
-        user.profileImage = picture;
-        await user.save();
-      }
-      console.log("Existing user logged in:", email);
+    } else if (picture && !user.profileImage) {
+      user.profileImage = picture;
+      await user.save();
     }
-    
-    // Step 4: Send user data back
-    const userData = {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      role: user.role,
-      phone: user.phone,
-      address: user.address,
+
+    const token = signUserToken(user);
+    const userData = buildSafeUserResponse(user, {
       profileImage: user.profileImage || picture,
-      isGoogleLogin: true
-    };
-    
-    console.log("Login successful, sending user data");
-    res.status(200).json(userData);
-    
-  } catch (error) {
-    console.error("Google Login Error Details:", {
-      message: error.message,
-      stack: error.stack
+      isGoogleLogin: true,
+      token
     });
-    
-    res.status(500).json({ 
-      message: "Google authentication failed", 
-      error: error.message 
+
+    res.status(200).json(userData);
+  } catch (error) {
+    console.error("Google Login Error:", error.message);
+
+    res.status(401).json({
+      message: "Google authentication failed",
+      error: error.message
     });
   }
 });
-// Get all users
-router.get("/getallusers", async (req, res) => {
+
+// Get all users (SuperAdmin only)
+router.get("/getallusers", requireSuperAdmin, async (req, res) => {
     try {
         const users = await User.find({}).select('-password'); // Exclude password
         res.send(users);
@@ -161,13 +207,14 @@ router.get("/getallusers", async (req, res) => {
     }
 });
 
-// Save FCM token for push notifications
-router.post("/save-fcm-token", async (req, res) => {
+// Save FCM token for push notifications (authenticated user only)
+router.post("/save-fcm-token", requireUser, async (req, res) => {
     try {
-        const { token, userId, userType, deviceInfo } = req.body;
+        const { token, deviceInfo } = req.body;
+        const userId = req.user._id.toString();
         
-        if (!token || !userId) {
-            return res.status(400).json({ message: "Token and userId required" });
+        if (!token) {
+            return res.status(400).json({ message: "Token is required" });
         }
         
         // Add token if not already exists
@@ -188,9 +235,14 @@ router.post("/save-fcm-token", async (req, res) => {
 });
 
 // Remove token (when user logs out)
-router.post("/remove-fcm-token", async (req, res) => {
+router.post("/remove-fcm-token", requireUser, async (req, res) => {
     try {
-        const { token, userId } = req.body;
+        const { token } = req.body;
+        const userId = req.user._id.toString();
+
+        if (!token) {
+            return res.status(400).json({ message: "Token is required" });
+        }
         
         await User.findByIdAndUpdate(
             userId,
@@ -203,11 +255,47 @@ router.post("/remove-fcm-token", async (req, res) => {
     }
 });
 
-// Delete user
-router.post("/deleteuser", async (req, res) => {
+// Self-service account deletion (Play Store Data Deletion requirement)
+router.delete("/delete-account", requireUser, async (req, res) => {
+    try {
+        const userId = req.user._id.toString();
+        const target = await User.findById(userId);
+        if (!target) {
+            return res.status(404).json({ message: "Account not found" });
+        }
+        if (isSuperAdminUser(target)) {
+            return res.status(403).json({
+                message: "SuperAdmin account cannot be self-deleted. Please transfer ownership first."
+            });
+        }
+
+        await User.findByIdAndDelete(userId);
+        return res.json({
+            success: true,
+            message: "Your account and associated personal profile data have been permanently deleted."
+        });
+    } catch (error) {
+        console.error("Error deleting account:", error);
+        return res.status(500).json({ message: "Failed to delete account", error: error.message });
+    }
+});
+
+// Delete user (SuperAdmin only)
+router.post("/deleteuser", requireSuperAdmin, async (req, res) => {
     const userid = req.body.userid;
 
     try {
+        if (!userid) {
+            return res.status(400).json({ message: "User ID is required" });
+        }
+        const target = await User.findById(userid);
+        if (!target) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        if (isSuperAdminUser(target) || target._id.toString() === req.user._id.toString()) {
+            return res.status(403).json({ message: "Cannot delete a SuperAdmin account or your own account" });
+        }
+
         await User.findOneAndDelete({ _id: userid });
         res.send('User Deleted Successfully');
     } catch (error) {
