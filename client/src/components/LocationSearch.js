@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import debounce from "lodash.debounce";
 
-const LocationSearch = ({ onLocationSelect, onInputChange, onEnter, placeholder = "Enter location..." }) => {
+const LocationSearch = ({ onLocationSelect, onInputChange, onEnter, placeholder = "Enter location...", inlineSuggestions = false }) => {
     const [searchQuery, setSearchQuery] = useState("");
     const [suggestions, setSuggestions] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -175,18 +175,22 @@ const LocationSearch = ({ onLocationSelect, onInputChange, onEnter, placeholder 
 
             {/* Suggestions Dropdown */}
             {suggestions.length > 0 && (
-                <div style={{
-                    position: "absolute",
-                    width: "100%",
-                    maxHeight: "300px",
-                    overflowY: "auto",
-                    backgroundColor: "white",
-                    border: "1px solid #ddd",
-                    borderRadius: "8px",
-                    zIndex: 1000,
-                    marginTop: "4px",
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.15)"
-                }}>
+                <div
+                    className="sh-location-suggestions"
+                    style={{
+                        position: inlineSuggestions ? "relative" : "absolute",
+                        width: "100%",
+                        maxHeight: inlineSuggestions ? "260px" : "300px",
+                        overflowY: "auto",
+                        WebkitOverflowScrolling: "touch",
+                        backgroundColor: "white",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "10px",
+                        zIndex: 1000,
+                        marginTop: "8px",
+                        boxShadow: inlineSuggestions ? "0 2px 8px rgba(15,23,42,0.08)" : "0 4px 12px rgba(0,0,0,0.15)"
+                    }}
+                >
                     {suggestions.map((location) => (
                         <div
                             key={location.place_id}

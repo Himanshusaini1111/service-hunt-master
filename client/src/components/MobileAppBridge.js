@@ -41,8 +41,9 @@ const MobileAppBridge = () => {
 
     const initNative = async () => {
       try {
+        await StatusBar.setOverlaysWebView({ overlay: false });
         await StatusBar.setStyle({ style: Style.Light });
-        await StatusBar.setBackgroundColor({ color: '#1976d2' });
+        await StatusBar.setBackgroundColor({ color: '#EFF2FF' });
       } catch (e) {
         // Ignore on unsupported devices
       }

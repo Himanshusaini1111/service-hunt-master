@@ -1262,20 +1262,155 @@ function HelperDashboard({ helperData, onLogout }) {
                         <Spin size="large" tip="Refreshing assignments..." />
                     </div>
                 ) : assignedWorks.length > 0 ? (
-                    <div className="helper-table-container">
-                        <Table
-                            dataSource={assignedWorks}
-                            rowKey="_id"
-                            pagination={{
-                                pageSize: 6,
-                                size: screens.xs ? 'small' : 'default',
-                                showTotal: (total) => `Total ${total} jobs`
-                            }}
-                            scroll={{ x: true }}
-                            size={screens.xs ? 'small' : 'middle'}
-                            columns={getTableColumns()}
-                        />
-                    </div>
+                    <>
+                        <div className="helper-table-container sh-desktop-only">
+                            <Table
+                                dataSource={assignedWorks}
+                                rowKey="_id"
+                                pagination={{
+                                    pageSize: 6,
+                                    size: screens.xs ? 'small' : 'default',
+                                    showTotal: (total) => `Total ${total} jobs`
+                                }}
+                                scroll={{ x: true }}
+                                size={screens.xs ? 'small' : 'middle'}
+                                columns={getTableColumns()}
+                            />
+                        </div>
+
+                        <div className="sh-mobile-only">
+                            <div className="sh-mobile-card-list">
+                                {assignedWorks.map((record) => {
+                                    const isCompleted = record.status === 'completed';
+                                    const isUnclaimed = !record.isClaimed && (record.status === 'assigned' || record.status === 'booked');
+                                    const isInquiry = record.category === 'Inquari Booking' || record.paymentMethod === 'N/A';
+                                    const method = record.paymentMethod || 'CASH_AFTER_SERVICE';
+                                    const remaining = Number(record.remainingCashAmount) || Number(record.price) || 0;
+
+                                    return (
+                                        <div
+                                            key={record._id}
+                                            className={`sh-mobile-card ${isUnclaimed ? 'is-new' : ''}`}
+                                            onClick={() => handleViewDetails(record)}
+                                        >
+                                            <div className="sh-mobile-card-top">
+                                                <div style={{ minWidth: 0, flex: 1 }}>
+                                                    <div className="sh-mobile-card-title">
+                                                        {record.serviceType || 'Assigned Job'}
+                                                    </div>
+                                                    <div className="sh-mobile-card-sub">
+                                                        {record.customerName || 'Customer'}
+                                                        {record.customerPhone ? ` • ${record.customerPhone}` : ''}
+                                                    </div>
+                                                </div>
+                                                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                    <div className="sh-mobile-card-price">
+                                                        ₹{Number(record.price || 0).toLocaleString('en-IN')}
+                                                    </div>
+                                                    <div style={{ fontSize: 10.5, color: '#64748b' }}>Payout</div>
+                                                </div>
+                                            </div>
+
+                                            <div className="sh-mobile-card-meta">
+                                                <div className="sh-mobile-meta-item">
+                                                    <span className="sh-mobile-meta-label">Status</span>
+                                                    <div>
+                                                        <Tag
+                                                            color={isCompleted ? 'green' : isUnclaimed ? 'gold' : record.status === 'in-progress' ? 'blue' : 'default'}
+                                                            style={{ margin: 0, borderRadius: 6, fontWeight: 600 }}
+                                                        >
+                                                            {isCompleted ? 'Completed' : isUnclaimed ? 'New Job' : record.status}
+                                                        </Tag>
+                                                    </div>
+                                                </div>
+                                                <div className="sh-mobile-meta-item">
+                                                    <span className="sh-mobile-meta-label">Date</span>
+                                                    <span className="sh-mobile-meta-val">{formatDateOnly(record.scheduledDate)}</span>
+                                                </div>
+                                                <div className="sh-mobile-meta-item" style={{ gridColumn: '1 / -1' }}>
+                                                    <span className="sh-mobile-meta-label">Address</span>
+                                                    <span className="sh-mobile-meta-val" style={{ whiteSpace: 'normal' }}>
+                                                        📍 {formatAddress(record)}
+                                                    </span>
+                                                </div>
+                                                {!isInquiry && (
+                                                    <div className="sh-mobile-meta-item" style={{ gridColumn: '1 / -1' }}>
+                                                        <span className="sh-mobile-meta-label">Payment</span>
+                                                        <span
+                                                            className="sh-mobile-meta-val"
+                                                            style={{
+                                                                color: method === 'FULL_ONLINE' ? '#059669' : '#b45309',
+                                                                whiteSpace: 'normal'
+                                                            }}
+                                                        >
+                                                            {method === 'FULL_ONLINE'
+                                                                ? '💳 Full Online (No cash to collect)'
+                                                                : method === 'PARTIAL_30_70'
+                                                                ? `⚡ 30/70 Split • Collect Cash ₹${remaining.toLocaleString('en-IN')}`
+                                                                : `💵 Cash on Service • Collect ₹${remaining.toLocaleString('en-IN')}`}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div
+                                                className="sh-mobile-card-footer"
+                                                onClick={(e) => e.stopPropagation()}
+                                                style={{ justifyContent: 'flex-start' }}
+                                            >
+                                                {isUnclaimed && (
+                                                    <Button
+                                                        type="primary"
+                                                        size="small"
+                                                        style={{ background: '#16a34a', borderColor: '#16a34a', borderRadius: 8, fontWeight: 700, minHeight: 36 }}
+                                                        onClick={() => handleAcceptJob(record._id)}
+                                                    >
+                                                        Accept Job
+                                                    </Button>
+                                                )}
+                                                {record.status === 'in-progress' && (
+                                                    <Button
+                                                        size="small"
+                                                        style={{ background: '#059669', color: '#fff', borderColor: '#059669', borderRadius: 8, fontWeight: 700, minHeight: 36 }}
+                                                        onClick={() => updateWorkStatus(record._id, 'completed')}
+                                                    >
+                                                        Complete
+                                                    </Button>
+                                                )}
+                                                {record.customerPhone && (
+                                                    <a
+                                                        href={`tel:${record.customerPhone}`}
+                                                        style={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 5,
+                                                            padding: '6px 12px',
+                                                            borderRadius: 8,
+                                                            background: '#eff6ff',
+                                                            color: '#1976d2',
+                                                            fontSize: 12.5,
+                                                            fontWeight: 700,
+                                                            textDecoration: 'none',
+                                                            minHeight: 36
+                                                        }}
+                                                    >
+                                                        📞 Call
+                                                    </a>
+                                                )}
+                                                <span
+                                                    className="sh-mobile-tap-hint"
+                                                    onClick={() => handleViewDetails(record)}
+                                                    style={{ cursor: 'pointer' }}
+                                                >
+                                                    Details →
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </>
                 ) : (
                     <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}

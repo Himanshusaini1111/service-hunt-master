@@ -460,6 +460,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                                     <LocationSearch
                                         onLocationSelect={handleLocationSelect}
                                         placeholder="Search for city, area..."
+                                        inlineSuggestions={true}
                                     />
 
                                     {currentLocation && (

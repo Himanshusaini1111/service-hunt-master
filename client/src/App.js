@@ -23,6 +23,7 @@ import { NotificationProvider } from './components/NotificationContext';
 import ToastNotificationContainer from './components/ToastNotification';
 import GlobalAlertManager from './components/GlobalAlertManager';
 import MobileAppBridge from './components/MobileAppBridge';
+import BottomNav from './components/BottomNav';
 import PrivacyPolicy from './screen/PrivacyPolicy';
 import DeleteAccount from './screen/DeleteAccount';
 
@@ -73,6 +74,7 @@ function App() {
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/delete-account" element={<DeleteAccount />} />
           </Routes>
+          <BottomNav />
         </BrowserRouter>
       </NotificationProvider>
     </div>

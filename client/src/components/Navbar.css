@@ -797,31 +797,33 @@ nav.sh-navbar::before,
         border-radius: 9999px;
     }
 
-    /* Centered modal sheet for mobile location picker */
+    /* Upper-sheet modal for mobile location picker (stays visible above keyboard & shows 3+ suggestions) */
     .sh-location-popover {
         position: fixed;
-        top: 50%;
+        top: 10%;
         left: 50%;
         right: auto;
-        transform: translate(-50%, -50%);
+        transform: translateX(-50%);
         width: calc(100vw - 24px);
-        max-width: 390px;
-        max-height: 85vh;
+        max-width: 400px;
+        min-height: 240px;
+        max-height: 78vh;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
         border-radius: 20px;
         padding: 1.15rem;
         z-index: 1055;
-        animation: shPopCenter 0.25s ease-out;
+        animation: shPopCenter 0.22s ease-out;
     }
 
     @keyframes shPopCenter {
         from {
             opacity: 0;
-            transform: translate(-50%, -46%) scale(0.96);
+            transform: translate(-50%, -8px) scale(0.97);
         }
         to {
             opacity: 1;
-            transform: translate(-50%, -50%) scale(1);
+            transform: translate(-50%, 0) scale(1);
         }
     }
 

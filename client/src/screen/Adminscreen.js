@@ -851,14 +851,52 @@ export function Dashboard({ dashboardData, dashboardLoading, isSuperAdmin, userI
                     if (tabElement) tabElement.click();
                 }} style={{ fontWeight: 600, color: '#2563eb' }}>View All Bookings →</Link>}
             >
-                <Table
-                    columns={columns}
-                    dataSource={dashboardData?.recentBookings || []}
-                    rowKey="_id"
-                    pagination={{ pageSize: 5 }}
-                    scroll={{ x: true }}
-                    locale={{ emptyText: 'No recent bookings found' }}
-                />
+                <div className="sh-desktop-only">
+                    <Table
+                        columns={columns}
+                        dataSource={dashboardData?.recentBookings || []}
+                        rowKey="_id"
+                        pagination={{ pageSize: 5 }}
+                        scroll={{ x: true }}
+                        locale={{ emptyText: 'No recent bookings found' }}
+                    />
+                </div>
+                <div className="sh-mobile-only">
+                    {(dashboardData?.recentBookings || []).length === 0 ? (
+                        <div style={{ textAlign: 'center', color: '#64748b', padding: '16px 0', fontSize: 13 }}>
+                            No recent bookings found
+                        </div>
+                    ) : (
+                        <div className="sh-mobile-card-list">
+                            {(dashboardData?.recentBookings || []).map((b) => (
+                                <div
+                                    key={b._id}
+                                    className="sh-mobile-card"
+                                    onClick={() => {
+                                        const tabElement = document.querySelector('[data-node-key="1"]');
+                                        if (tabElement) tabElement.click();
+                                    }}
+                                >
+                                    <div className="sh-mobile-card-top">
+                                        <div style={{ minWidth: 0 }}>
+                                            <div className="sh-mobile-card-title">{b.service || 'Service'}</div>
+                                            <div className="sh-mobile-card-sub">
+                                                #{b._id?.slice(-6)?.toUpperCase() || 'N/A'} • {b.createdAt ? new Date(b.createdAt).toLocaleDateString('en-IN') : 'N/A'}
+                                            </div>
+                                        </div>
+                                        <div className="sh-mobile-card-price">₹{Number(b.totalAmount || 0).toLocaleString('en-IN')}</div>
+                                    </div>
+                                    <div className="sh-mobile-card-footer">
+                                        <span className={`status-badge status-${b.status || 'pending'}`}>
+                                            {b.status || 'Pending'}
+                                        </span>
+                                        <span className="sh-mobile-tap-hint">Open Bookings →</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
             </Card>
         </div>
     );
@@ -870,6 +908,7 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
     const [error, setError] = useState(false);
     const [filterTab, setFilterTab] = useState('all');
     const [selectedBooking, setSelectedBooking] = useState(null);
+    const [mobileDetailBooking, setMobileDetailBooking] = useState(null);
     const [selectedLocation, setSelectedLocation] = useState(null);
     const [showBillModal, setShowBillModal] = useState(false);
     const [showOnlyOwn, setShowOnlyOwn] = useState(false);
@@ -983,6 +1022,7 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                             : booking
                     )
                 );
+                setMobileDetailBooking(prev => (prev && prev._id === bookingId ? { ...prev, status: newStatus } : prev));
                 message.success(`Booking ${newStatus} successfully`);
                 
                 // ✅ Mark booking as read when action is taken (Confirm/Reject/Assign)
@@ -1346,8 +1386,8 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                 </div>
             </div>
 
-            {/* Table */}
-            <div className="table-wrapper">
+            {/* Table (Desktop only) */}
+            <div className="table-wrapper sh-desktop-only">
                 <table className="bookings-table">
                     <thead>
                         <tr>
@@ -1484,6 +1524,267 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                     </tbody>
                 </table>
             </div>
+
+            {/* Tap-to-Open Cards (Mobile / App only — zero horizontal scroll) */}
+            <div className="sh-mobile-only">
+                {filteredBookings.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: '#64748b', padding: '28px 12px', background: '#fff', borderRadius: 14, border: '1px solid #e2e8f0' }}>
+                        No bookings found in this category.
+                    </div>
+                ) : (
+                    <div className="sh-mobile-card-list">
+                        {filteredBookings.map((booking) => {
+                            const isNew = isNewBooking(booking._id, booking.bookingType);
+                            const amountLabel = booking.bookingType === 'Inquari Booking'
+                                ? `₹${booking.rentperday || 0}`
+                                : `₹${booking.totalAmount?.toFixed(0) ?? 0}`;
+                            return (
+                                <div
+                                    key={booking._id}
+                                    className={`sh-mobile-card ${isNew ? 'is-new' : ''}`}
+                                    onClick={() => {
+                                        handleRowClick(booking);
+                                        setMobileDetailBooking(booking);
+                                    }}
+                                >
+                                    <div className="sh-mobile-card-top">
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div className="sh-mobile-card-title">
+                                                {booking.service || 'Service'}
+                                                {isNew && (
+                                                    <span className="new-badge" style={{ marginLeft: 6 }}>NEW</span>
+                                                )}
+                                            </div>
+                                            <div className="sh-mobile-card-sub">
+                                                {booking.name || 'Customer'} {booking.phone ? `• ${booking.phone}` : ''}
+                                            </div>
+                                        </div>
+                                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                            <div className="sh-mobile-card-price">{amountLabel}</div>
+                                            <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                                                {booking.bookingType === 'Inquari Booking' ? 'Main Price' : 'Total'}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="sh-mobile-card-meta">
+                                        <div className="sh-mobile-meta-item">
+                                            <span className="sh-mobile-meta-label">Status</span>
+                                            <div><StatusBadge status={booking.status} /></div>
+                                        </div>
+                                        <div className="sh-mobile-meta-item">
+                                            <span className="sh-mobile-meta-label">Type</span>
+                                            <span className="sh-mobile-meta-val">{booking.bookingType || 'Booking'}</span>
+                                        </div>
+                                        <div className="sh-mobile-meta-item">
+                                            <span className="sh-mobile-meta-label">Date</span>
+                                            <span className="sh-mobile-meta-val"><FormattedDate date={booking.createdAt} /></span>
+                                        </div>
+                                        <div className="sh-mobile-meta-item">
+                                            <span className="sh-mobile-meta-label">Assigned</span>
+                                            <span className="sh-mobile-meta-val">
+                                                {booking.status === 'completed' && booking.jobCompletedBy
+                                                    ? `✓ ${booking.jobCompletedBy.name}`
+                                                    : booking.useOwn
+                                                    ? 'Own Staff'
+                                                    : booking.assignedHelpers?.length > 0
+                                                    ? `${booking.assignedHelpers.length} helper(s)`
+                                                    : 'Not assigned'}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="sh-mobile-card-footer">
+                                        <div>{renderPaymentBadge(booking)}</div>
+                                        <span className="sh-mobile-tap-hint">View Details →</span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            {/* Mobile Booking Detail Bottom Sheet */}
+            {mobileDetailBooking && (
+                <div className="sh-sheet-backdrop" onClick={() => setMobileDetailBooking(null)}>
+                    <div className="sh-sheet-panel" onClick={(e) => e.stopPropagation()}>
+                        <div className="sh-sheet-handle" />
+                        <div className="sh-sheet-header">
+                            <div style={{ minWidth: 0 }}>
+                                <h3 className="sh-sheet-title">{mobileDetailBooking.service || 'Booking Details'}</h3>
+                                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                                    #{mobileDetailBooking._id?.slice(-6)?.toUpperCase()} • {mobileDetailBooking.bookingType}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="sh-sheet-close"
+                                onClick={() => setMobileDetailBooking(null)}
+                                aria-label="Close"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <div className="sh-sheet-body">
+                            <div className="sh-sheet-section">
+                                <h4 className="sh-sheet-section-title">Booking Info</h4>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Status</span>
+                                    <span className="sh-sheet-row-value"><StatusBadge status={mobileDetailBooking.status} /></span>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Date &amp; Slot</span>
+                                    <span className="sh-sheet-row-value">{formatLocationDateTime(mobileDetailBooking)}</span>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Booked On</span>
+                                    <span className="sh-sheet-row-value"><FormattedDate date={mobileDetailBooking.createdAt} /></span>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Location Type</span>
+                                    <span className="sh-sheet-row-value">{mobileDetailBooking.locationType || 'N/A'}</span>
+                                </div>
+                                {mobileDetailBooking.address && (
+                                    <div className="sh-sheet-row">
+                                        <span className="sh-sheet-row-label">Address</span>
+                                        <span className="sh-sheet-row-value">{mobileDetailBooking.address}</span>
+                                    </div>
+                                )}
+                                {mobileDetailBooking.optionalInputs?.length > 0 && (
+                                    <div className="sh-sheet-row">
+                                        <span className="sh-sheet-row-label">Options</span>
+                                        <span className="sh-sheet-row-value" style={{ color: '#1d4ed8' }}>
+                                            {mobileDetailBooking.optionalInputs.map(opt => `${opt.name}${opt.count > 1 ? ` (${opt.count})` : ''}`).join(', ')}
+                                        </span>
+                                    </div>
+                                )}
+                                {mobileDetailBooking.extraInputs?.length > 0 && (
+                                    <div className="sh-sheet-row">
+                                        <span className="sh-sheet-row-label">Extras</span>
+                                        <span className="sh-sheet-row-value" style={{ color: '#c2410c' }}>
+                                            {mobileDetailBooking.extraInputs.map(ext => ext.name).join(', ')}
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="sh-sheet-section">
+                                <h4 className="sh-sheet-section-title">Customer</h4>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Name</span>
+                                    <span className="sh-sheet-row-value">{mobileDetailBooking.name || 'N/A'}</span>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Phone</span>
+                                    <span className="sh-sheet-row-value">
+                                        {mobileDetailBooking.phone ? (
+                                            <a href={`tel:${mobileDetailBooking.phone}`} style={{ color: '#1976d2', textDecoration: 'none' }}>
+                                                📞 {mobileDetailBooking.phone}
+                                            </a>
+                                        ) : 'N/A'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="sh-sheet-section">
+                                <h4 className="sh-sheet-section-title">Payment &amp; Staff</h4>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Total</span>
+                                    <span className="sh-sheet-row-value" style={{ fontSize: 16 }}>
+                                        {mobileDetailBooking.bookingType === 'Inquari Booking'
+                                            ? `₹${mobileDetailBooking.rentperday || 0} (Main Price)`
+                                            : `₹${mobileDetailBooking.totalAmount?.toFixed(2) ?? 0}`}
+                                    </span>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Payment</span>
+                                    <div className="sh-sheet-row-value">{renderPaymentBadge(mobileDetailBooking)}</div>
+                                </div>
+                                <div className="sh-sheet-row">
+                                    <span className="sh-sheet-row-label">Helper / Staff</span>
+                                    <span className="sh-sheet-row-value">
+                                        {mobileDetailBooking.status === 'completed' && mobileDetailBooking.jobCompletedBy
+                                            ? `✓ ${mobileDetailBooking.jobCompletedBy.name}${mobileDetailBooking.jobCompletedBy.phone ? ` (${mobileDetailBooking.jobCompletedBy.phone})` : ''}`
+                                            : mobileDetailBooking.useOwn
+                                            ? 'Admin (Own Staff)'
+                                            : mobileDetailBooking.assignedHelpers?.length > 0
+                                            ? mobileDetailBooking.assignedHelpers.map(h => h.name).join(', ')
+                                            : 'Not assigned'}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="sh-sheet-actions">
+                            <button
+                                type="button"
+                                className="sh-sheet-btn outline"
+                                onClick={() => {
+                                    const b = mobileDetailBooking;
+                                    setMobileDetailBooking(null);
+                                    handleViewBill(b);
+                                }}
+                            >
+                                📄 View Bill
+                            </button>
+                            <button
+                                type="button"
+                                className="sh-sheet-btn outline"
+                                onClick={() => {
+                                    const b = mobileDetailBooking;
+                                    setMobileDetailBooking(null);
+                                    setSelectedLocation(b);
+                                }}
+                            >
+                                📍 Location
+                            </button>
+                            {(mobileDetailBooking.status === 'booked' || mobileDetailBooking.status === 'pending' || mobileDetailBooking.status === 'inquiry') && (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="sh-sheet-btn success"
+                                        onClick={() => handleStatusUpdate(mobileDetailBooking._id, 'confirmed')}
+                                    >
+                                        ✓ Confirm
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="sh-sheet-btn danger"
+                                        onClick={() => handleStatusUpdate(mobileDetailBooking._id, 'rejected')}
+                                    >
+                                        ✕ Reject
+                                    </button>
+                                </>
+                            )}
+                            {(mobileDetailBooking.status === 'confirmed' || mobileDetailBooking.status === 'assigned') && (
+                                <button
+                                    type="button"
+                                    className="sh-sheet-btn primary"
+                                    style={{ gridColumn: '1 / -1' }}
+                                    onClick={() => {
+                                        const id = mobileDetailBooking._id;
+                                        setMobileDetailBooking(null);
+                                        handleJobAssign(id);
+                                    }}
+                                >
+                                    🛠️ Assign Helper
+                                </button>
+                            )}
+                            {mobileDetailBooking.phone && (
+                                <a
+                                    href={`tel:${mobileDetailBooking.phone}`}
+                                    className="sh-sheet-btn primary"
+                                    style={{ gridColumn: '1 / -1' }}
+                                >
+                                    📞 Call Customer
+                                </a>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Bill Modal */}
             {showBillModal && selectedBooking && (
@@ -4792,7 +5093,7 @@ export function Users() {
     return (
         <div className='row'>
             {loading && (<Loader />)}
-            <div className="col-md-10">
+            <div className="col-md-10 sh-desktop-only">
                 <table className='table table-bordered table-dark'>
                     <thead className='bs'>
                         <tr>
@@ -4814,6 +5115,33 @@ export function Users() {
                     </tbody>
                 </table>
             </div>
+            <div className="col-12 sh-mobile-only">
+                <div className="sh-mobile-card-list">
+                    {users.map(user => (
+                        <div key={user._id} className="sh-mobile-card">
+                            <div className="sh-mobile-card-top">
+                                <div style={{ minWidth: 0 }}>
+                                    <div className="sh-mobile-card-title">{user.name || 'User'}</div>
+                                    <div className="sh-mobile-card-sub">{user.email}</div>
+                                </div>
+                                <span
+                                    style={{
+                                        padding: '3px 10px',
+                                        borderRadius: 999,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        background: user.isAdmin ? '#ecfdf5' : '#f1f5f9',
+                                        color: user.isAdmin ? '#059669' : '#64748b'
+                                    }}
+                                >
+                                    {user.isAdmin ? 'ADMIN' : 'USER'}
+                                </span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
 
         </div>
 

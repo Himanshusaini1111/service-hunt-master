@@ -935,13 +935,72 @@ export function Payment({ userId, isSuperAdmin }) {
                         </div>
                     </div>
                     <div style={{ padding: '0 16px 16px 16px' }}>
-                        <Table
-                            dataSource={superAdminRequests}
-                            columns={superAdminColumns}
-                            rowKey="_id"
-                            pagination={{ pageSize: 5 }}
-                            scroll={{ x: true }}
-                        />
+                        <div className="sh-desktop-only">
+                            <Table
+                                dataSource={superAdminRequests}
+                                columns={superAdminColumns}
+                                rowKey="_id"
+                                pagination={{ pageSize: 5 }}
+                                scroll={{ x: true }}
+                            />
+                        </div>
+                        <div className="sh-mobile-only">
+                            <div className="sh-mobile-card-list">
+                                {superAdminRequests.length === 0 ? (
+                                    <div style={{ textAlign: 'center', color: '#64748b', padding: 16, fontSize: 13 }}>No payout requests</div>
+                                ) : superAdminRequests.map((req) => (
+                                    <div key={req._id} className="sh-mobile-card">
+                                        <div className="sh-mobile-card-top">
+                                            <div style={{ minWidth: 0 }}>
+                                                <div className="sh-mobile-card-title">{req.vendorName || req.companyName || 'Vendor'}</div>
+                                                <div className="sh-mobile-card-sub">{req.vendorEmail || ''}</div>
+                                            </div>
+                                            <div className="sh-mobile-card-price">₹{Number(req.amount || 0).toLocaleString('en-IN')}</div>
+                                        </div>
+                                        <div className="sh-mobile-card-meta">
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Status</span>
+                                                <div>
+                                                    <Tag color={req.status === 'approved' ? 'green' : req.status === 'rejected' ? 'red' : 'gold'} style={{ margin: 0 }}>
+                                                        {(req.status || 'pending').toUpperCase()}
+                                                    </Tag>
+                                                </div>
+                                            </div>
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Method</span>
+                                                <span className="sh-mobile-meta-val">{req.payoutMethod || 'BANK'}</span>
+                                            </div>
+                                        </div>
+                                        {req.status === 'pending' && (
+                                            <div className="sh-mobile-card-footer">
+                                                <Button
+                                                    type="primary"
+                                                    size="small"
+                                                    style={{ background: '#16a34a', borderColor: '#16a34a', borderRadius: 8 }}
+                                                    onClick={() => {
+                                                        setSelectedRequestToApprove(req);
+                                                        setShowApproveModal(true);
+                                                    }}
+                                                >
+                                                    Approve
+                                                </Button>
+                                                <Button
+                                                    danger
+                                                    size="small"
+                                                    style={{ borderRadius: 8 }}
+                                                    onClick={() => {
+                                                        setSelectedRequestToReject(req);
+                                                        setShowRejectModal(true);
+                                                    }}
+                                                >
+                                                    Reject
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
@@ -1222,7 +1281,7 @@ export function Payment({ userId, isSuperAdmin }) {
                                 </Button>
                             </div>
 
-                            <div style={{ minWidth: 260 }}>
+                            <div style={{ minWidth: 0, flex: '1 1 220px', maxWidth: '100%' }}>
                                 <Input.Search
                                     placeholder="Search service, customer, phone, Razorpay ID..."
                                     allowClear
@@ -1233,42 +1292,140 @@ export function Payment({ userId, isSuperAdmin }) {
                             </div>
                         </div>
 
-                        <Table
-                            dataSource={filteredBookings}
-                            columns={allBookingsColumns}
-                            rowKey="_id"
-                            loading={loading}
-                            pagination={{ pageSize: 8 }}
-                            scroll={{ x: true }}
-                        />
+                        <div className="sh-desktop-only">
+                            <Table
+                                dataSource={filteredBookings}
+                                columns={allBookingsColumns}
+                                rowKey="_id"
+                                loading={loading}
+                                pagination={{ pageSize: 8 }}
+                                scroll={{ x: true }}
+                            />
+                        </div>
+                        <div className="sh-mobile-only">
+                            <div className="sh-mobile-card-list">
+                                {filteredBookings.length === 0 ? (
+                                    <div style={{ textAlign: 'center', color: '#64748b', padding: 20, fontSize: 13 }}>No bookings match your filter</div>
+                                ) : filteredBookings.map((b) => (
+                                    <div key={b._id} className="sh-mobile-card">
+                                        <div className="sh-mobile-card-top">
+                                            <div style={{ minWidth: 0 }}>
+                                                <div className="sh-mobile-card-title">{b.service || 'Service'}</div>
+                                                <div className="sh-mobile-card-sub">
+                                                    {b.customerName || 'Customer'} {b.customerPhone ? `• ${b.customerPhone}` : ''}
+                                                </div>
+                                            </div>
+                                            <div className="sh-mobile-card-price">₹{Number(b.totalAmount || 0).toLocaleString('en-IN')}</div>
+                                        </div>
+                                        <div className="sh-mobile-card-meta">
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Net Earning</span>
+                                                <span className="sh-mobile-meta-val" style={{ color: '#059669' }}>₹{Number(b.adminNetEarning || 0).toLocaleString('en-IN')}</span>
+                                            </div>
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Charge</span>
+                                                <span className="sh-mobile-meta-val" style={{ color: '#dc2626' }}>₹{Number(b.platformCommission || 0).toLocaleString('en-IN')}</span>
+                                            </div>
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Method</span>
+                                                <span className="sh-mobile-meta-val">{b.paymentMethod || 'CASH'}</span>
+                                            </div>
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Status</span>
+                                                <span className="sh-mobile-meta-val">{b.status || 'pending'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </TabPane>
 
                     <TabPane 
                         tab={<span style={{ fontWeight: 600 }}>📋 Payout Requests History ({payoutRequests.length})</span>} 
                         key="2"
                     >
-                        <Table
-                            dataSource={payoutRequests}
-                            columns={payoutColumns}
-                            rowKey="_id"
-                            loading={loading}
-                            pagination={{ pageSize: 6 }}
-                            scroll={{ x: true }}
-                        />
+                        <div className="sh-desktop-only">
+                            <Table
+                                dataSource={payoutRequests}
+                                columns={payoutColumns}
+                                rowKey="_id"
+                                loading={loading}
+                                pagination={{ pageSize: 6 }}
+                                scroll={{ x: true }}
+                            />
+                        </div>
+                        <div className="sh-mobile-only">
+                            <div className="sh-mobile-card-list">
+                                {payoutRequests.length === 0 ? (
+                                    <div style={{ textAlign: 'center', color: '#64748b', padding: 20, fontSize: 13 }}>No payout requests yet</div>
+                                ) : payoutRequests.map((r) => (
+                                    <div key={r._id} className="sh-mobile-card">
+                                        <div className="sh-mobile-card-top">
+                                            <div>
+                                                <div className="sh-mobile-card-title">₹{Number(r.amount || 0).toLocaleString('en-IN')}</div>
+                                                <div className="sh-mobile-card-sub">
+                                                    {r.payoutMethod || 'BANK'} • {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : ''}
+                                                </div>
+                                            </div>
+                                            <Tag color={r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'gold'} style={{ margin: 0 }}>
+                                                {(r.status || 'pending').toUpperCase()}
+                                            </Tag>
+                                        </div>
+                                        {r.utrNumber && (
+                                            <div style={{ fontSize: 12, color: '#475569' }}>
+                                                <strong>UTR:</strong> {r.utrNumber}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </TabPane>
 
                     <TabPane 
                         tab={<span style={{ fontWeight: 600 }}>📊 Completed Bookings & Escrow Ledger ({completedBookings.length})</span>} 
                         key="3"
                     >
-                        <Table
-                            dataSource={completedBookings}
-                            columns={ledgerColumns}
-                            rowKey="_id"
-                            loading={loading}
-                            pagination={{ pageSize: 6 }}
-                            scroll={{ x: true }}
-                        />
+                        <div className="sh-desktop-only">
+                            <Table
+                                dataSource={completedBookings}
+                                columns={ledgerColumns}
+                                rowKey="_id"
+                                loading={loading}
+                                pagination={{ pageSize: 6 }}
+                                scroll={{ x: true }}
+                            />
+                        </div>
+                        <div className="sh-mobile-only">
+                            <div className="sh-mobile-card-list">
+                                {completedBookings.length === 0 ? (
+                                    <div style={{ textAlign: 'center', color: '#64748b', padding: 20, fontSize: 13 }}>No completed bookings yet</div>
+                                ) : completedBookings.map((c) => (
+                                    <div key={c._id} className="sh-mobile-card">
+                                        <div className="sh-mobile-card-top">
+                                            <div style={{ minWidth: 0 }}>
+                                                <div className="sh-mobile-card-title">{c.service || 'Service'}</div>
+                                                <div className="sh-mobile-card-sub">{c.customerName || 'Customer'}</div>
+                                            </div>
+                                            <div className="sh-mobile-card-price" style={{ color: '#059669' }}>
+                                                ₹{Number(c.adminNetEarning || 0).toLocaleString('en-IN')}
+                                            </div>
+                                        </div>
+                                        <div className="sh-mobile-card-meta">
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Gross</span>
+                                                <span className="sh-mobile-meta-val">₹{Number(c.totalAmount || 0).toLocaleString('en-IN')}</span>
+                                            </div>
+                                            <div className="sh-mobile-meta-item">
+                                                <span className="sh-mobile-meta-label">Payout Status</span>
+                                                <span className="sh-mobile-meta-val">{c.payoutStatus || 'unsettled'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </TabPane>
                 </Tabs>
             </div>

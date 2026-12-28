@@ -8,16 +8,61 @@ import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static final String ALERT_CHANNEL_ID = "service_hunt_alerts_v3";
     public static final String GENERAL_CHANNEL_ID = "service_hunt_general_v2";
+    private static final int STATUS_BAR_BG_COLOR = 0xFFEFF2FF; // Matches .sh-navbar seamlessly
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureSystemBarsAndInsets();
         createBookingAlarmChannels();
+    }
+
+    /**
+     * Prevents Android 15/16 edge-to-edge mode from overlapping the phone status bar
+     * (clock, battery, notch) or bottom gesture/navigation bar with the app navbar/content.
+     */
+    private void configureSystemBarsAndInsets() {
+        Window window = getWindow();
+        if (window != null) {
+            window.setStatusBarColor(STATUS_BAR_BG_COLOR);
+            window.setNavigationBarColor(0xFFFFFFFF);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                // Dark icons on light lavender status bar & light bottom bar
+                controller.setAppearanceLightStatusBars(true);
+                controller.setAppearanceLightNavigationBars(true);
+            }
+        }
+
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            contentView.setBackgroundColor(STATUS_BAR_BG_COLOR);
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                Insets systemInsets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                view.setPadding(
+                    systemInsets.left,
+                    systemInsets.top,
+                    systemInsets.right,
+                    systemInsets.bottom
+                );
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentView);
+        }
     }
 
     private void createBookingAlarmChannels() {

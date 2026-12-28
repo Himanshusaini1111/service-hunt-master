@@ -12,7 +12,9 @@ async function ensureSocialLoginInitialized() {
   await SocialLogin.initialize({
     google: {
       webClientId: GOOGLE_WEB_CLIENT_ID,
-      mode: 'online'
+      mode: 'online',
+      // Required on stock BridgeActivity when backend only needs idToken
+      skipAuthOnlyAuthorizationAfterSignIn: true
     }
   });
   isInitialized = true;
@@ -25,17 +27,21 @@ async function ensureSocialLoginInitialized() {
 export async function signInWithNativeGoogle() {
   await ensureSocialLoginInitialized();
 
+  // Do NOT pass scopes: ['email', 'profile'] on stock BridgeActivity — plugin rejects it at runtime
+  // because email & profile are already included by default.
   const response = await SocialLogin.login({
     provider: 'google',
     options: {
-      scopes: ['email', 'profile']
+      style: 'standard',
+      filterByAuthorizedAccounts: false,
+      autoSelectEnabled: false
     }
   });
 
   const idToken = response?.result?.idToken;
   if (!idToken) {
     throw new Error(
-      'Google Sign-In did not return an ID token. Check Android SHA-1 and OAuth configuration.'
+      'Google Sign-In did not return an ID token. Please make sure the APK SHA-1 is added in Google Cloud Console (Android OAuth client for com.servicehunt.app).'
     );
   }
   return idToken;

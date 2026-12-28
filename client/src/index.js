@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import './styles/mobileApp.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import axios from 'axios';
@@ -9,6 +10,11 @@ import { configureApiDefaults, isNativeApp } from './utils/apiConfig';
 
 // Route relative /api and /uploads calls to the live backend when running inside Capacitor
 configureApiDefaults();
+
+// Tag document body so app-only layout tweaks (safe-areas, native polish) can apply cleanly
+if (typeof document !== 'undefined' && isNativeApp()) {
+    document.body.classList.add('sh-native-app');
+}
 
 // Attach JWT bearer token to axios requests when available (without overriding explicit headers)
 axios.interceptors.request.use((config) => {
