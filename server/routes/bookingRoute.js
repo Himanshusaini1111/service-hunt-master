@@ -61,8 +61,8 @@ async function sendPushNotification(userIds, bookingData) {
                 priority: 'high',
                 ttl: 300000,
                 notification: {
-                    channelId: 'service_hunt_alerts_v2',
-                    sound: 'booking',
+                    channelId: 'service_hunt_alerts_v3',
+                    sound: 'booking_alarm',
                     defaultSound: false,
                     defaultVibrateTimings: false,
                     vibrateTimingsMillis: [0, 500, 250, 500, 250, 500],
@@ -794,8 +794,8 @@ async function sendPushNotificationToHelpers(helperIds, bookingData) {
                 priority: 'high',
                 ttl: 300000,
                 notification: {
-                    channelId: 'service_hunt_alerts_v2',
-                    sound: 'booking',
+                    channelId: 'service_hunt_alerts_v3',
+                    sound: 'booking_alarm',
                     defaultSound: false,
                     defaultVibrateTimings: false,
                     vibrateTimingsMillis: [0, 500, 250, 500, 250, 500],

@@ -4,43 +4,19 @@ import { isNativeApp } from './apiConfig';
 import { appAlert } from './appAlert';
 import { playSoundAlert } from './soundAlert';
 
-export const ALERT_CHANNEL_ID = 'service_hunt_alerts_v2';
+export const ALERT_CHANNEL_ID = 'service_hunt_alerts_v3';
 export const GENERAL_CHANNEL_ID = 'service_hunt_general_v2';
 
 let listenersInitialized = false;
 
 async function createAndroidChannels() {
+  // Primary USAGE_ALARM channel (service_hunt_alerts_v3) is created natively in MainActivity.onCreate()
+  // so it uses AudioAttributes.USAGE_ALARM + raw/booking_alarm.mp3 (never overwrite it from JS).
   try {
-    // Delete legacy v1 channel if present so devices cleanly switch to v2 alarm channel
-    try {
-      await PushNotifications.deleteChannel({ id: 'service_hunt_alerts' });
-    } catch (e) {
-      // Ignore if v1 channel doesn't exist
-    }
-
-    await PushNotifications.createChannel({
-      id: ALERT_CHANNEL_ID,
-      name: 'Booking & Work Alarms',
-      description: 'Loud high-priority alarms for new bookings and assigned helper jobs',
-      importance: 5,
-      visibility: 1,
-      sound: 'booking',
-      vibration: true,
-      lights: true,
-      lightColor: '#1976d2'
-    });
-
-    await PushNotifications.createChannel({
-      id: GENERAL_CHANNEL_ID,
-      name: 'General Updates',
-      description: 'General Service Hunt notifications',
-      importance: 3,
-      visibility: 1,
-      sound: 'default',
-      vibration: false
-    });
-  } catch (err) {
-    // Channels are Android-only; ignore errors on unsupported platforms
+    await PushNotifications.deleteChannel({ id: 'service_hunt_alerts' });
+    await PushNotifications.deleteChannel({ id: 'service_hunt_alerts_v2' });
+  } catch (e) {
+    // Ignore if older channels do not exist
   }
 }
 
