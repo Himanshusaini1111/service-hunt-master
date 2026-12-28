@@ -68,6 +68,8 @@ export function HelperLogin() {
             setIsLoggedIn(true);
             setHelperData(savedUser);
             setIsAuthorizedHelper(true);
+            // Ensure native FCM token is synced to Helper.fcmTokens on restored sessions
+            requestNotificationPermission(savedUser.helperId || savedUser._id, 'helper').catch(() => {});
             return;
         }
 
@@ -150,7 +152,20 @@ export function HelperLogin() {
         }
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        try {
+            const fcmToken = localStorage.getItem('fcmToken');
+            const helperToken = localStorage.getItem('helperToken');
+            if (fcmToken && helperToken) {
+                await axios.post(
+                    '/api/users/remove-fcm-token',
+                    { token: fcmToken },
+                    { headers: { Authorization: `Bearer ${helperToken}` } }
+                );
+            }
+        } catch (err) {
+            // Continue logout even if token cleanup fails
+        }
         setIsLoggedIn(false);
         setHelperData(null);
         localStorage.removeItem('helperToken');

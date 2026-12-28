@@ -4,24 +4,36 @@ import { isNativeApp } from './apiConfig';
 import { appAlert } from './appAlert';
 import { playSoundAlert } from './soundAlert';
 
+export const ALERT_CHANNEL_ID = 'service_hunt_alerts_v2';
+export const GENERAL_CHANNEL_ID = 'service_hunt_general_v2';
+
 let listenersInitialized = false;
 
 async function createAndroidChannels() {
   try {
+    // Delete legacy v1 channel if present so devices cleanly switch to v2 alarm channel
+    try {
+      await PushNotifications.deleteChannel({ id: 'service_hunt_alerts' });
+    } catch (e) {
+      // Ignore if v1 channel doesn't exist
+    }
+
     await PushNotifications.createChannel({
-      id: 'service_hunt_alerts',
-      name: 'Booking & Work Alerts',
-      description: 'High priority alerts for new bookings and assigned jobs',
+      id: ALERT_CHANNEL_ID,
+      name: 'Booking & Work Alarms',
+      description: 'Loud high-priority alarms for new bookings and assigned helper jobs',
       importance: 5,
       visibility: 1,
       sound: 'booking',
-      vibration: true
+      vibration: true,
+      lights: true,
+      lightColor: '#1976d2'
     });
 
     await PushNotifications.createChannel({
-      id: 'service_hunt_general',
+      id: GENERAL_CHANNEL_ID,
       name: 'General Updates',
-      description: 'Automatic booking updates and general notifications',
+      description: 'General Service Hunt notifications',
       importance: 3,
       visibility: 1,
       sound: 'default',
@@ -32,11 +44,40 @@ async function createAndroidChannels() {
   }
 }
 
-async function saveTokenToBackend(token) {
-  if (!token) return;
+async function postTokenWithBearer(token, bearerToken, userType, extra = {}) {
+  if (!token || !bearerToken) return;
+  try {
+    await axios.post(
+      '/api/users/save-fcm-token',
+      {
+        token,
+        userType,
+        deviceInfo: `Capacitor Android (${navigator.userAgent})`,
+        ...extra
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${bearerToken}`
+        }
+      }
+    );
+  } catch (err) {
+    console.warn(`Could not save native FCM token for ${userType}:`, err.message);
+  }
+}
+
+/**
+ * Syncs the saved native FCM token to BOTH User (vendor/admin/customer)
+ * and Helper accounts whenever their respective tokens exist in localStorage.
+ */
+export async function syncNativeFcmToken(explicitToken) {
+  if (!isNativeApp()) return null;
+
+  const token = explicitToken || localStorage.getItem('fcmToken');
+  if (!token) return null;
+
   localStorage.setItem('fcmToken', token);
 
-  const authToken = localStorage.getItem('authToken') || localStorage.getItem('helperToken');
   let user = null;
   try {
     user = JSON.parse(localStorage.getItem('currentUser') || 'null');
@@ -44,18 +85,29 @@ async function saveTokenToBackend(token) {
     user = null;
   }
 
-  if (!authToken || !user) return;
+  const authToken = localStorage.getItem('authToken');
+  const helperToken = localStorage.getItem('helperToken');
 
-  try {
-    await axios.post('/api/users/save-fcm-token', {
-      token,
-      userId: user._id || user.id,
-      userType: user.isHelper ? 'helper' : user.isAdmin ? 'admin' : 'user',
-      deviceInfo: `Capacitor Android (${navigator.userAgent})`
-    });
-  } catch (err) {
-    console.warn('Could not save native FCM token:', err.message);
+  const tasks = [];
+
+  if (authToken) {
+    const roleType = user?.isAdmin || user?.role === 'admin' || user?.role === 'vendor' ? 'admin' : 'user';
+    tasks.push(postTokenWithBearer(token, authToken, roleType));
   }
+
+  if (helperToken) {
+    tasks.push(
+      postTokenWithBearer(token, helperToken, 'helper', {
+        helperId: user?.helperId || undefined
+      })
+    );
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+
+  return token;
 }
 
 /**
@@ -63,7 +115,7 @@ async function saveTokenToBackend(token) {
  * Note: Requires google-services.json in client/android/app/ to receive real FCM tokens.
  */
 export async function initNativePushNotifications(onNavigate) {
-  if (!isNativeApp()) return;
+  if (!isNativeApp()) return null;
 
   try {
     await createAndroidChannels();
@@ -72,7 +124,7 @@ export async function initNativePushNotifications(onNavigate) {
       listenersInitialized = true;
 
       await PushNotifications.addListener('registration', async (token) => {
-        await saveTokenToBackend(token?.value);
+        await syncNativeFcmToken(token?.value);
       });
 
       await PushNotifications.addListener('registrationError', (error) => {
@@ -82,16 +134,10 @@ export async function initNativePushNotifications(onNavigate) {
       await PushNotifications.addListener('pushNotificationReceived', (notification) => {
         const title = notification?.title || 'Service Alert!';
         const body = notification?.body || 'You have a new update';
-        const data = notification?.data || {};
-        const bookingType = data.bookingType || '';
-        const isAuto =
-          typeof bookingType === 'string' && bookingType.toLowerCase().includes('auto');
 
-        if (!isAuto) {
-          playSoundAlert({ loop: false, maxDurationMs: 15000 });
-        }
+        playSoundAlert({ loop: true, maxDurationMs: 30000 });
 
-        appAlert.info(body, { title, duration: 6000 });
+        appAlert.info(body, { title, duration: 8000 });
         window.dispatchEvent(new CustomEvent('fcmBookingReceived', { detail: notification }));
         window.dispatchEvent(new CustomEvent('fcmWorkAssigned', { detail: notification }));
       });
@@ -114,17 +160,15 @@ export async function initNativePushNotifications(onNavigate) {
     }
 
     if (permStatus.receive !== 'granted') {
-      return;
+      return null;
     }
 
     await PushNotifications.register();
 
-    // If a token was already obtained earlier and user just logged in, sync it now
-    const existingToken = localStorage.getItem('fcmToken');
-    if (existingToken) {
-      await saveTokenToBackend(existingToken);
-    }
+    // Sync any already-cached FCM token with whichever auth tokens are currently logged in
+    return await syncNativeFcmToken();
   } catch (err) {
     console.warn('Native push setup skipped:', err.message);
+    return null;
   }
 }

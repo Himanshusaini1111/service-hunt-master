@@ -3,6 +3,7 @@ import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { playSoundAlert } from './utils/soundAlert';
 import { appAlert } from './utils/appAlert';
 import { isNativeApp } from './utils/apiConfig';
+import { initNativePushNotifications } from './utils/nativePush';
 
 // Your Firebase config from console
 const firebaseConfig = {
@@ -28,7 +29,9 @@ if (!isNativeApp() && typeof window !== 'undefined') {
 // Request permission and get device token
 export async function requestNotificationPermission(userId, userType) {
     try {
-        if (isNativeApp()) return null;
+        if (isNativeApp()) {
+            return await initNativePushNotifications();
+        }
         if (typeof Notification === 'undefined') return null;
 
         // Request permission

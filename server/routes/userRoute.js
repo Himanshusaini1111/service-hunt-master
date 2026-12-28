@@ -3,8 +3,9 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const router = express.Router();
 const User = require("../models/user");
+const Helper = require("../models/Helper");
 const { OAuth2Client } = require('google-auth-library');
-const { isSuperAdminUser, signUserToken, requireUser, requireSuperAdmin } = require("../middleware/auth");
+const { isSuperAdminUser, signUserToken, authenticate, requireUser, requireSuperAdmin } = require("../middleware/auth");
 
 const BCRYPT_HASH_REGEX = /^\$2[aby]\$\d{2}\$/;
 const SALT_ROUNDS = 10;
@@ -207,48 +208,86 @@ router.get("/getallusers", requireSuperAdmin, async (req, res) => {
     }
 });
 
-// Save FCM token for push notifications (authenticated user only)
-router.post("/save-fcm-token", requireUser, async (req, res) => {
+// Save FCM token for push notifications (supports both User/Vendor/Admin and Helper tokens)
+router.post("/save-fcm-token", authenticate, async (req, res) => {
     try {
-        const { token, deviceInfo } = req.body;
-        const userId = req.user._id.toString();
-        
-        if (!token) {
+        const { token, deviceInfo, userType } = req.body;
+
+        if (!token || typeof token !== 'string') {
             return res.status(400).json({ message: "Token is required" });
         }
-        
-        // Add token if not already exists
-        await User.findByIdAndUpdate(
-            userId,
-            { 
+
+        const savedTargets = [];
+
+        if (req.user) {
+            const userId = req.user._id.toString();
+            await User.findByIdAndUpdate(userId, {
                 $addToSet: { fcmTokens: token },
                 $set: { deviceInfo: deviceInfo || '' }
+            });
+            savedTargets.push(`user:${userId}`);
+        }
+
+        if (req.helper) {
+            const helperId = req.helper._id.toString();
+            await Helper.findByIdAndUpdate(helperId, {
+                $addToSet: { fcmTokens: token },
+                $set: { lastSeen: new Date() }
+            });
+            savedTargets.push(`helper:${helperId}`);
+        }
+
+        // If a logged-in vendor/user also owns a helper profile matching their email, keep it synced when userType==='helper'
+        if (req.user && userType === 'helper' && req.body.helperId) {
+            const helperDoc = await Helper.findById(req.body.helperId);
+            if (
+                helperDoc &&
+                (helperDoc.vendorId?.toString() === req.user._id.toString() ||
+                 (helperDoc.email && req.user.email && helperDoc.email.toLowerCase() === req.user.email.toLowerCase()))
+            ) {
+                await Helper.findByIdAndUpdate(helperDoc._id, {
+                    $addToSet: { fcmTokens: token },
+                    $set: { lastSeen: new Date() }
+                });
+                savedTargets.push(`helper:${helperDoc._id}`);
             }
-        );
-        
-        console.log(`✅ FCM token saved for user ${userId}`);
-        res.json({ success: true });
+        }
+
+        if (savedTargets.length === 0) {
+            return res.status(403).json({ message: "Unable to resolve authenticated account for FCM token" });
+        }
+
+        console.log(`✅ FCM token saved for ${savedTargets.join(', ')}`);
+        res.json({ success: true, savedTargets });
     } catch (error) {
         console.error("Error saving FCM token:", error);
         res.status(500).json({ message: error.message });
     }
 });
 
-// Remove token (when user logs out)
-router.post("/remove-fcm-token", requireUser, async (req, res) => {
+// Remove token (when user or helper logs out)
+router.post("/remove-fcm-token", authenticate, async (req, res) => {
     try {
         const { token } = req.body;
-        const userId = req.user._id.toString();
 
-        if (!token) {
+        if (!token || typeof token !== 'string') {
             return res.status(400).json({ message: "Token is required" });
         }
-        
-        await User.findByIdAndUpdate(
-            userId,
-            { $pull: { fcmTokens: token } }
-        );
-        
+
+        if (req.user) {
+            await User.findByIdAndUpdate(
+                req.user._id.toString(),
+                { $pull: { fcmTokens: token } }
+            );
+        }
+
+        if (req.helper) {
+            await Helper.findByIdAndUpdate(
+                req.helper._id.toString(),
+                { $pull: { fcmTokens: token } }
+            );
+        }
+
         res.json({ success: true });
     } catch (error) {
         res.status(500).json({ message: error.message });

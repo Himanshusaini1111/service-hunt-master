@@ -59,11 +59,15 @@ async function sendPushNotification(userIds, bookingData) {
             },
             android: {
                 priority: 'high',
+                ttl: 300000,
                 notification: {
-                    channelId: isAuto ? 'service_hunt_general' : 'service_hunt_alerts',
-                    sound: isAuto ? 'default' : 'booking',
-                    defaultVibrateTimings: true,
-                    notificationPriority: isAuto ? 'PRIORITY_DEFAULT' : 'PRIORITY_MAX'
+                    channelId: 'service_hunt_alerts_v2',
+                    sound: 'booking',
+                    defaultSound: false,
+                    defaultVibrateTimings: false,
+                    vibrateTimingsMillis: [0, 500, 250, 500, 250, 500],
+                    notificationPriority: 'PRIORITY_MAX',
+                    visibility: 'PUBLIC'
                 }
             },
             webpush: {
@@ -788,11 +792,15 @@ async function sendPushNotificationToHelpers(helperIds, bookingData) {
             },
             android: {
                 priority: 'high',
+                ttl: 300000,
                 notification: {
-                    channelId: 'service_hunt_alerts',
+                    channelId: 'service_hunt_alerts_v2',
                     sound: 'booking',
-                    defaultVibrateTimings: true,
-                    notificationPriority: 'PRIORITY_MAX'
+                    defaultSound: false,
+                    defaultVibrateTimings: false,
+                    vibrateTimingsMillis: [0, 500, 250, 500, 250, 500],
+                    notificationPriority: 'PRIORITY_MAX',
+                    visibility: 'PUBLIC'
                 }
             },
             webpush: {
