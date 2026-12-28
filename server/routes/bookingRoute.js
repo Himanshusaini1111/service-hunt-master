@@ -402,7 +402,11 @@ router.post("/bookservice", requireUser, async (req, res) => {
             bookingType: effectiveBookingType,
             optionalInputs: pricing.sanitizedOptionals,
             extraInputs: pricing.sanitizedExtras,
-            status: pricing.isInquiry ? "inquiry" : (serviceAssignedHelpers.length > 0 ? "assigned" : "booked"),
+            status: pricing.isInquiry
+                ? "inquiry"
+                : (serviceAssignedHelpers.length > 0
+                    ? "assigned"
+                    : (effectiveBookingType === 'Automatic Booking' ? "confirmed" : "booked")),
             assignedHelpers: serviceAssignedHelpers,
             useOwn: !!serviceData.useOwn,
             alertIfNoOneAccepts: !!serviceData.alertIfNoOneAccepts,
@@ -756,6 +760,62 @@ router.post("/updatestatus", requireUser, async (req, res) => {
             }
         }
         await booking.save();
+
+        // Notify the customer via FCM push notification when vendor updates status
+        if (booking.userid && ['confirmed', 'rejected', 'completed', 'in-progress'].includes(status)) {
+            try {
+                const customer = await User.findById(booking.userid).select('fcmTokens');
+                const customerTokens = [...new Set(customer?.fcmTokens || [])];
+                if (customerTokens.length > 0) {
+                    const statusMessages = {
+                        confirmed: {
+                            title: '✅ Booking Confirmed!',
+                            body: `Your booking for ${booking.service} has been confirmed.`
+                        },
+                        'in-progress': {
+                            title: '🛠️ Service Started',
+                            body: `Your service ${booking.service} is now in progress.`
+                        },
+                        completed: {
+                            title: '🎉 Service Completed!',
+                            body: `Your booking for ${booking.service} has been marked completed. Thank you!`
+                        },
+                        rejected: {
+                            title: 'Booking Update',
+                            body: `Your booking for ${booking.service} could not be accepted.`
+                        }
+                    };
+                    const msg = statusMessages[status];
+                    await Promise.all(
+                        customerTokens.map((token) =>
+                            admin.messaging().send({
+                                token,
+                                notification: { title: msg.title, body: msg.body },
+                                android: {
+                                    priority: 'high',
+                                    notification: {
+                                        channelId: 'service_hunt_general_v2',
+                                        sound: 'default',
+                                        visibility: 'PUBLIC'
+                                    }
+                                },
+                                data: {
+                                    bookingId: booking._id.toString(),
+                                    type: 'booking_status_update',
+                                    status
+                                }
+                            }).catch((err) => {
+                                if (err.code === 'messaging/registration-token-not-registered') {
+                                    User.updateMany({ fcmTokens: token }, { $pull: { fcmTokens: token } }).exec();
+                                }
+                            })
+                        )
+                    );
+                }
+            } catch (notifErr) {
+                console.error('Customer status notification error:', notifErr.message);
+            }
+        }
         
         console.log('Booking updated successfully:', booking);
         

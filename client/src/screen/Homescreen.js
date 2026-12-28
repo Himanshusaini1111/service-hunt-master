@@ -6,8 +6,6 @@ import Navbar from "../components/Navbar";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Switch, Button, DatePicker, InputNumber, Modal, Select } from "antd";
 import Swal from 'sweetalert2';
-import AOS from "aos";
-import "aos/dist/aos.css";
 import moment from "moment";
 import "./Homescreen.css";
 
@@ -20,8 +18,6 @@ import {
     FaUndo,
     FaLayerGroup
 } from "react-icons/fa";
-
-AOS.init();
 
 function Homescreen() {
     const [services, setServices] = useState([]);
@@ -43,44 +39,78 @@ function Homescreen() {
     const locationState = useLocation();
     const { RangePicker } = DatePicker;
 
-    // Check if service is available at location using locationPricing
+    // Normalize category/subcategory strings (case-insensitive, '&' == 'and', collapsed spaces)
+    const normalizeLabel = useCallback((val) => {
+        return String(val || "")
+            .toLowerCase()
+            .replace(/&/g, " and ")
+            .replace(/[^a-z0-9\s]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }, []);
+
+    const matchesLabel = useCallback((serviceValue, targetValue) => {
+        const a = normalizeLabel(serviceValue);
+        const b = normalizeLabel(targetValue);
+        if (!a || !b) return false;
+        if (a === b) return true;
+        if (a.includes(b) || b.includes(a)) return true;
+        return false;
+    }, [normalizeLabel]);
+
+    // Check if service is available at location using locationPricing and city/area tokens
     const isServiceInLocation = useCallback((service, userLocation) => {
         if (!userLocation) return true;
 
-        let userLocationLower = '';
+        const tokenSet = new Set();
+        const addTokens = (raw) => {
+            if (!raw || typeof raw !== 'string') return;
+            raw.split(',').forEach(part => {
+                const clean = part.toLowerCase().trim();
+                if (
+                    clean.length >= 3 &&
+                    clean !== 'india' &&
+                    !/^\d{5,6}$/.test(clean)
+                ) {
+                    tokenSet.add(clean);
+                }
+            });
+        };
+
         if (typeof userLocation === 'string') {
-            userLocationLower = userLocation.toLowerCase();
-        } else if (userLocation.display_name) {
-            userLocationLower = userLocation.display_name.toLowerCase();
-        } else if (userLocation.city) {
-            userLocationLower = userLocation.city.toLowerCase();
+            addTokens(userLocation);
         } else {
-            userLocationLower = String(userLocation).toLowerCase();
+            addTokens(userLocation.display_name);
+            addTokens(userLocation.city);
+            if (userLocation.address && typeof userLocation.address === 'object') {
+                ['city', 'town', 'village', 'suburb', 'county', 'state_district', 'municipality'].forEach(k => {
+                    addTokens(userLocation.address[k]);
+                });
+            }
         }
 
-        const userCity = userLocationLower.split(',')[0].trim();
+        const userTokens = Array.from(tokenSet);
+        if (userTokens.length === 0) return true;
+
+        const matchesAnyToken = (haystack) => {
+            const text = String(haystack || '').toLowerCase();
+            if (!text) return false;
+            return userTokens.some(tok => text.includes(tok) || (text.length >= 3 && tok.includes(text)));
+        };
 
         if (!service.locationPricing || service.locationPricing.length === 0) {
-            // Fallback to service address/locations when locationPricing is not configured
-            const addressMatch = (service.address || "").toLowerCase().includes(userCity);
+            const addressMatch = matchesAnyToken(service.address);
             const locArrayMatch = Array.isArray(service.locations) && service.locations.some(loc =>
                 loc && !['simple', 'rental', 'no'].includes(String(loc).toLowerCase()) &&
-                String(loc).toLowerCase().includes(userCity)
+                matchesAnyToken(loc)
             );
             return addressMatch || locArrayMatch || !service.address;
         }
 
-        const isAvailable = service.locationPricing.some(locationPrice => {
-            const locationName = (locationPrice.locationName || "").toLowerCase();
-            const locationAddress = (locationPrice.locationAddress || "").toLowerCase();
-
-            return locationName.includes(userCity) ||
-                userCity.includes(locationName) ||
-                locationAddress.includes(userCity) ||
-                userCity.includes(locationAddress);
-        });
-
-        return isAvailable;
+        return service.locationPricing.some(locationPrice =>
+            matchesAnyToken(locationPrice.locationName) ||
+            matchesAnyToken(locationPrice.locationAddress)
+        );
     }, []);
 
     // Load location from localStorage or navigation state
@@ -134,6 +164,7 @@ function Homescreen() {
                 setCategory("all");
             } else if (locationState.state.category) {
                 setCategory(locationState.state.category);
+                setSubCategory("");
             }
         }
     }, [locationState.state]);
@@ -177,9 +208,9 @@ function Homescreen() {
         // Show only visible services
         filtered = filtered.filter(service => service.isVisible !== false);
 
-        // Apply location filter using locationPricing
-        if (location && location !== "") {
-            filtered = filtered.filter(service => isServiceInLocation(service, location));
+        // Apply location filter using locationPricing & city/area tokens
+        if (selectedLocationObject || (location && location !== "")) {
+            filtered = filtered.filter(service => isServiceInLocation(service, selectedLocationObject || location));
         }
 
         // Apply availability filter
@@ -201,14 +232,18 @@ function Homescreen() {
             });
         }
 
-        // Apply category filter
-        if (category !== "all") {
-            filtered = filtered.filter(s => s.category === category);
+        // Apply category filter (case-insensitive & '&' == 'and')
+        if (category && category !== "all") {
+            filtered = filtered.filter(s => matchesLabel(s.category, category));
         }
 
-        // Apply subcategory filter
+        // Apply subcategory filter (matches subCategory, category, or service name cleanly)
         if (subCategory) {
-            filtered = filtered.filter(s => s.subCategory === subCategory);
+            filtered = filtered.filter(s =>
+                matchesLabel(s.subCategory, subCategory) ||
+                matchesLabel(s.category, subCategory) ||
+                matchesLabel(s.name, subCategory)
+            );
         }
 
         // Apply search filter
@@ -231,7 +266,7 @@ function Homescreen() {
         }
 
         setServices(filtered);
-    }, [allServices, location, category, subCategory, searchKey, availability, selectedDates, priceRange, sortOrder, isServiceInLocation, isServiceAvailableToday]);
+    }, [allServices, location, selectedLocationObject, category, subCategory, searchKey, availability, selectedDates, priceRange, sortOrder, isServiceInLocation, isServiceAvailableToday, matchesLabel]);
 
     // Dynamic list of categories for the top pill strip
     const availableCategories = useMemo(() => {
@@ -253,6 +288,7 @@ function Homescreen() {
         setSearchKey("");
         setSubCategory("");
         setCategory("all");
+        setAvailability(false);
     };
 
     const clearLocationFilter = () => {
@@ -455,63 +491,60 @@ function Homescreen() {
 
                 {/* Right Content Area */}
                 <main className="hs-content-area">
-                    {/* Toolbar / Result stats */}
-                    <div className="hs-content-header">
-                        <div className="hs-results-heading">
-                            <h2>
-                                {category !== "all" ? category : "All Services"}
-                            </h2>
-                            <span className="hs-results-tag-count">
-                                {services.length} {services.length === 1 ? 'service' : 'services'}
-                            </span>
-                        </div>
-
-                        {/* Mobile Filter Trigger Button */}
-                        <button
-                            type="button"
-                            className="hs-mobile-filter-trigger"
-                            onClick={() => setIsFilterModalVisible(true)}
-                        >
-                            <FaFilter style={{ fontSize: "0.8rem", color: "#4f46e5" }} />
-                            <span>Filters & Sort</span>
-                        </button>
-                    </div>
-
-                    {/* Active filter badges */}
-                    {(category !== "all" || subCategory || searchKey || location || priceRange[0] > 0 || priceRange[1] < DEFAULT_MAX_PRICE) && (
+                    {/* Compact Single-Row Filter Toolbar (Mobile) + Active Chips */}
+                    <div className="hs-toolbar-row">
                         <div className="hs-active-filter-chips">
+                            {location && (
+                                <span className="hs-chip hs-chip-location">
+                                    <FaMapMarkerAlt className="hs-chip-icon" />
+                                    <span>{location.split(',')[0]}</span>
+                                    <FaTimes className="hs-chip-clear" onClick={clearLocationFilter} />
+                                </span>
+                            )}
+                            {availability && (
+                                <span className="hs-chip hs-chip-live">
+                                    <span className="hs-chip-dot" />
+                                    <span>Available Today</span>
+                                    <FaTimes className="hs-chip-clear" onClick={() => setAvailability(false)} />
+                                </span>
+                            )}
                             {category !== "all" && (
                                 <span className="hs-chip">
-                                    Category: {category}
+                                    <span>{category}</span>
                                     <FaTimes className="hs-chip-clear" onClick={() => setCategory("all")} />
                                 </span>
                             )}
                             {subCategory && (
                                 <span className="hs-chip">
-                                    Subcategory: {subCategory}
+                                    <span>{subCategory}</span>
                                     <FaTimes className="hs-chip-clear" onClick={() => setSubCategory("")} />
                                 </span>
                             )}
                             {searchKey && (
                                 <span className="hs-chip">
-                                    Search: "{searchKey}"
+                                    <FaSearch className="hs-chip-icon" />
+                                    <span>{searchKey}</span>
                                     <FaTimes className="hs-chip-clear" onClick={() => setSearchKey("")} />
-                                </span>
-                            )}
-                            {location && (
-                                <span className="hs-chip">
-                                    Location: {location.split(',')[0]}
-                                    <FaTimes className="hs-chip-clear" onClick={clearLocationFilter} />
                                 </span>
                             )}
                             {(priceRange[0] > 0 || priceRange[1] < DEFAULT_MAX_PRICE) && (
                                 <span className="hs-chip">
-                                    ₹{priceRange[0]} - ₹{priceRange[1]}
+                                    <span>₹{priceRange[0]} - ₹{priceRange[1]}</span>
                                     <FaTimes className="hs-chip-clear" onClick={() => setPriceRange([0, DEFAULT_MAX_PRICE])} />
                                 </span>
                             )}
                         </div>
-                    )}
+
+                        <button
+                            type="button"
+                            className="hs-mobile-filter-trigger"
+                            onClick={() => setIsFilterModalVisible(true)}
+                            aria-label="Filters & Sort"
+                        >
+                            <FaFilter style={{ fontSize: "0.75rem", color: "#4f46e5" }} />
+                            <span>Filters</span>
+                        </button>
+                    </div>
 
                     {/* Service Cards Stream */}
                     {services.length === 0 ? (
@@ -522,8 +555,10 @@ function Homescreen() {
                             <h3>No Matching Services</h3>
                             <p>
                                 {location ?
-                                    `We couldn't find any services matching your criteria in ${location.split(',')[0]}. Try adjusting your filters or search terms.` :
-                                    "No services match your active filters. Try clearing your search keyword or resetting filters."}
+                                    `We couldn't find any services matching your criteria in ${location.split(',')[0]}. ${availability ? "Try turning off 'Available Today' or adjusting your filters." : "Try adjusting your filters or search terms."}` :
+                                    (availability ?
+                                        "No services are currently marked Available Today. Tap 'Reset All Filters' or remove the 'Available Today' filter to view all services." :
+                                        "No services match your active filters. Try clearing your search keyword or resetting filters.")}
                             </p>
                             <div className="hs-empty-btn-group">
                                 <button
@@ -548,7 +583,7 @@ function Homescreen() {
                     ) : (
                         <div className="hs-services-stream">
                             {services.map((s) => (
-                                <div data-aos="fade-up" key={s._id}>
+                                <div key={s._id}>
                                     <Service
                                         service={s}
                                         onClick={() => handleServiceClick(s._id)}

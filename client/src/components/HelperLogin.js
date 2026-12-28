@@ -1131,17 +1131,30 @@ function HelperDashboard({ helperData, onLogout }) {
                     <div className="helper-dash-avatar">
                         {helperInitials}
                     </div>
-                    <div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                         <h2 className="helper-dash-welcome">
                             Welcome, {helperData?.name || 'Helper Partner'}
                         </h2>
                         <div className="helper-dash-meta">
-                            <span style={{ fontFamily: 'monospace', fontWeight: 600, background: '#f1f5f9', padding: '2px 8px', borderRadius: 6 }}>
+                            <span style={{ fontFamily: 'monospace', fontWeight: 700, background: '#f1f5f9', padding: '3px 8px', borderRadius: 8, fontSize: 12 }}>
                                 CODE: {helperData?.code}
                             </span>
                             {helperData?.vendor && (
-                                <Tag color="green" style={{ borderRadius: 12, padding: '2px 10px', fontSize: 13, fontWeight: 600 }}>
-                                    🔗 Connected with Admin/Vendor: {helperData.vendor.name}
+                                <Tag
+                                    color="green"
+                                    style={{
+                                        margin: 0,
+                                        borderRadius: 8,
+                                        padding: '2px 9px',
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        maxWidth: '100%',
+                                        whiteSpace: 'normal',
+                                        wordBreak: 'break-word',
+                                        lineHeight: 1.3
+                                    }}
+                                >
+                                    🔗 {helperData.vendor.name}
                                 </Tag>
                             )}
                         </div>
@@ -1196,18 +1209,6 @@ function HelperDashboard({ helperData, onLogout }) {
 
             {/* Statistics Row */}
             <div className="helper-stats-grid">
-                <div className="helper-stat-card">
-                    <div>
-                        <div className="helper-stat-label">Total Earnings</div>
-                        <div className="helper-stat-val" style={{ color: '#16a34a' }}>
-                            ₹{Number(totalEarnings || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
-                    <div className="helper-stat-icon-wrap" style={{ background: '#ecfdf5', color: '#16a34a' }}>
-                        <FaRupeeSign />
-                    </div>
-                </div>
-
                 <div className="helper-stat-card">
                     <div>
                         <div className="helper-stat-label">Completed Jobs</div>

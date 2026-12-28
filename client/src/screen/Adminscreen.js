@@ -1222,20 +1222,41 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
     const ActionButtons = ({ booking, onStatusUpdate, onJobAssign }) => (
         <td onClick={(e) => e.stopPropagation()}>
             <div className="d-flex flex-wrap gap-2">
-                {/* Show Job Assign button only for confirmed or assigned status */}
-                {(booking.status === "confirmed" || booking.status === "assigned") && (
-                    <button
-                        className="btn btn-info btn-sm px-3 py-1 rounded-pill"
-                        onClick={() => {
-                            onJobAssign(booking._id);
-                            // Mark as read when Job Assign is clicked
-                            if (booking.bookingType === 'Manual Booking' || booking.bookingType === 'Inquari Booking') {
-                                markBookingAsRead(booking._id);
-                            }
-                        }}
-                    >
-                        Job Assign
-                    </button>
+                {/* Show Job Assign & Mark Completed buttons for confirmed/assigned/in-progress status */}
+                {(booking.status === "confirmed" || booking.status === "assigned" || booking.status === "in-progress") && (
+                    <>
+                        {(booking.status === "confirmed" || booking.status === "assigned") && (
+                            <button
+                                className="btn btn-info btn-sm px-3 py-1 rounded-pill"
+                                onClick={() => {
+                                    onJobAssign(booking._id);
+                                    if (booking.bookingType === 'Manual Booking' || booking.bookingType === 'Inquari Booking') {
+                                        markBookingAsRead(booking._id);
+                                    }
+                                }}
+                            >
+                                Job Assign
+                            </button>
+                        )}
+                        <button
+                            className="btn btn-success btn-sm px-3 py-1 rounded-pill"
+                            onClick={async () => {
+                                const ok = await appAlert.confirm({
+                                    title: 'Mark as Completed?',
+                                    text: `Complete "${booking.service}" directly and notify ${booking.name || 'the customer'}?`,
+                                    icon: 'question',
+                                    confirmButtonText: 'Yes, Complete',
+                                    cancelButtonText: 'Cancel'
+                                });
+                                if (ok) {
+                                    onStatusUpdate(booking._id, "completed");
+                                    markBookingAsRead(booking._id);
+                                }
+                            }}
+                        >
+                            ✓ Completed
+                        </button>
+                    </>
                 )}
                 
                 {/* Show Confirm/Reject buttons only for pending/booked status */}
@@ -1535,6 +1556,8 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                     <div className="sh-mobile-card-list">
                         {filteredBookings.map((booking) => {
                             const isNew = isNewBooking(booking._id, booking.bookingType);
+                            const isAutoBooking = booking.bookingType === 'Automatic Booking';
+                            const displayStatus = (isAutoBooking && (booking.status === 'booked' || booking.status === 'pending')) ? 'confirmed' : booking.status;
                             const amountLabel = booking.bookingType === 'Inquari Booking'
                                 ? `₹${booking.rentperday || 0}`
                                 : `₹${booking.totalAmount?.toFixed(0) ?? 0}`;
@@ -1570,7 +1593,7 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                                     <div className="sh-mobile-card-meta">
                                         <div className="sh-mobile-meta-item">
                                             <span className="sh-mobile-meta-label">Status</span>
-                                            <div><StatusBadge status={booking.status} /></div>
+                                            <div><StatusBadge status={displayStatus} /></div>
                                         </div>
                                         <div className="sh-mobile-meta-item">
                                             <span className="sh-mobile-meta-label">Type</span>
@@ -1632,7 +1655,14 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                                 <h4 className="sh-sheet-section-title">Booking Info</h4>
                                 <div className="sh-sheet-row">
                                     <span className="sh-sheet-row-label">Status</span>
-                                    <span className="sh-sheet-row-value"><StatusBadge status={mobileDetailBooking.status} /></span>
+                                    <span className="sh-sheet-row-value">
+                                        <StatusBadge status={
+                                            mobileDetailBooking.bookingType === 'Automatic Booking' &&
+                                            (mobileDetailBooking.status === 'booked' || mobileDetailBooking.status === 'pending')
+                                                ? 'confirmed'
+                                                : mobileDetailBooking.status
+                                        } />
+                                    </span>
                                 </div>
                                 <div className="sh-sheet-row">
                                     <span className="sh-sheet-row-label">Date &amp; Slot</span>
@@ -1740,7 +1770,8 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                             >
                                 📍 Location
                             </button>
-                            {(mobileDetailBooking.status === 'booked' || mobileDetailBooking.status === 'pending' || mobileDetailBooking.status === 'inquiry') && (
+                            {mobileDetailBooking.bookingType !== 'Automatic Booking' &&
+                             (mobileDetailBooking.status === 'booked' || mobileDetailBooking.status === 'pending' || mobileDetailBooking.status === 'inquiry') && (
                                 <>
                                     <button
                                         type="button"
@@ -1758,19 +1789,43 @@ export function Bookings({ setActiveTab, setActiveBookingId, userId }) {
                                     </button>
                                 </>
                             )}
-                            {(mobileDetailBooking.status === 'confirmed' || mobileDetailBooking.status === 'assigned') && (
-                                <button
-                                    type="button"
-                                    className="sh-sheet-btn primary"
-                                    style={{ gridColumn: '1 / -1' }}
-                                    onClick={() => {
-                                        const id = mobileDetailBooking._id;
-                                        setMobileDetailBooking(null);
-                                        handleJobAssign(id);
-                                    }}
-                                >
-                                    🛠️ Assign Helper
-                                </button>
+                            {mobileDetailBooking.bookingType !== 'Automatic Booking' &&
+                             (mobileDetailBooking.status === 'confirmed' || mobileDetailBooking.status === 'assigned' || mobileDetailBooking.status === 'in-progress') && (
+                                <>
+                                    {(mobileDetailBooking.status === 'confirmed' || mobileDetailBooking.status === 'assigned') && (
+                                        <button
+                                            type="button"
+                                            className="sh-sheet-btn primary"
+                                            onClick={() => {
+                                                const id = mobileDetailBooking._id;
+                                                setMobileDetailBooking(null);
+                                                handleJobAssign(id);
+                                            }}
+                                        >
+                                            🛠️ Assign Helper
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="sh-sheet-btn success"
+                                        style={mobileDetailBooking.status === 'in-progress' ? { gridColumn: '1 / -1' } : undefined}
+                                        onClick={async () => {
+                                            const b = mobileDetailBooking;
+                                            const ok = await appAlert.confirm({
+                                                title: 'Mark as Completed?',
+                                                text: `Complete "${b.service}" directly and notify ${b.name || 'the customer'}?`,
+                                                icon: 'question',
+                                                confirmButtonText: 'Yes, Complete',
+                                                cancelButtonText: 'Cancel'
+                                            });
+                                            if (ok) {
+                                                await handleStatusUpdate(b._id, 'completed');
+                                            }
+                                        }}
+                                    >
+                                        ✓ Completed
+                                    </button>
+                                </>
                             )}
                             {mobileDetailBooking.phone && (
                                 <a

@@ -1295,7 +1295,7 @@ export function Addservice({ userId, editingService = null, onCancelEdit, onServ
                                     />
                                 </div>
                                 <div className="as-field" style={{ marginBottom: 0 }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                                         <label className="as-label" style={{ marginBottom: 0 }}>
                                             Billing Unit <span className="as-required">*</span>
                                         </label>
@@ -1520,7 +1520,7 @@ export function Addservice({ userId, editingService = null, onCancelEdit, onServ
                                         <span className={`pricing-unit-badge ${unit.isDefault ? 'default' : 'standard'}`}>
                                             {unit.isDefault ? '⭐ Primary Default Unit' : `Unit Option #${index + 1}`}
                                         </span>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <div className="as-unit-header-actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                             <button
                                                 type="button"
                                                 className={`as-classic-merge-btn ${unit.isMerged ? 'active' : ''} ${openUnitMerge[index] ? 'open' : ''}`}
@@ -2136,12 +2136,12 @@ export function Addservice({ userId, editingService = null, onCancelEdit, onServ
                     {showOptionalInputs && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             {inputs.map((input, index) => (
-                                <div key={index} style={{ background: '#f8fafc', padding: 20, borderRadius: 16, border: '1px solid #e2e8f0' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                                <div key={index} className="as-addon-card" style={{ background: '#f8fafc', padding: 20, borderRadius: 16, border: '1px solid #e2e8f0' }}>
+                                    <div className="as-addon-card-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
                                         <span style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
                                             Add-on Item #{index + 1}
                                         </span>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <div className="as-unit-header-actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                             <button
                                                 type="button"
                                                 className={`as-classic-merge-btn ${input.isMerged ? 'active' : ''} ${openOptionalMerge[index] ? 'open' : ''}`}

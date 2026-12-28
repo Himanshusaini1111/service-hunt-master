@@ -1057,26 +1057,26 @@ const LandingPage = () => {
 
                                                         <div className="lp-event-subitems-grid">
                                                             {[
-                                                                "Wedding Planning",
-                                                                "Birthday Planning",
-                                                                "Corporate Events",
-                                                                "Catering Service",
-                                                                "Decor & Theme Setup",
-                                                                "Photography & Videography",
-                                                                "Entertainment",
-                                                                "Venue Booking",
-                                                                "Movie Tickets",
-                                                                "Concert Tickets",
-                                                                "Sports Tickets",
-                                                                "Amusement Park Passes",
+                                                                { label: "Wedding Planning", value: "Wedding Planning" },
+                                                                { label: "Birthday Planning", value: "Birthday Party Planning" },
+                                                                { label: "Corporate Events", value: "Corporate Event Planning" },
+                                                                { label: "Catering Service", value: "Catering Service" },
+                                                                { label: "Decor & Theme Setup", value: "Decor and Theme Setup" },
+                                                                { label: "Photography & Videography", value: "Photography and Videography" },
+                                                                { label: "Entertainment", value: "Entertainment" },
+                                                                { label: "Venue Booking", value: "Venue Booking" },
+                                                                { label: "Movie Tickets", value: "Movie Ticket Booking" },
+                                                                { label: "Concert Tickets", value: "Concert and Show Tickets" },
+                                                                { label: "Sports Tickets", value: "Sports Event Tickets" },
+                                                                { label: "Amusement Park Passes", value: "Amusement Park Tickets" },
                                                             ]
                                                                 .slice(boxIndex * 4, boxIndex * 4 + 4)
-                                                                .map((subText, innerIndex) => (
+                                                                .map((subItem, innerIndex) => (
                                                                     <div key={innerIndex} className="lp-subitem-card">
                                                                         <div className="lp-subitem-thumb">
                                                                             <img
                                                                                 src={imageUrls[(boxIndex * 4 + innerIndex) % imageUrls.length]}
-                                                                                alt={subText}
+                                                                                alt={subItem.label}
                                                                                 className="lp-subitem-img"
                                                                                 loading="lazy"
                                                                                 onError={(e) => {
@@ -1088,9 +1088,9 @@ const LandingPage = () => {
                                                                         <button
                                                                             type="button"
                                                                             className="lp-subitem-btn"
-                                                                            onClick={() => handleSubCategoryClick(subText)}
+                                                                            onClick={() => handleSubCategoryClick(subItem.value)}
                                                                         >
-                                                                            {subText}
+                                                                            {subItem.label}
                                                                         </button>
                                                                     </div>
                                                                 ))}
@@ -1125,7 +1125,7 @@ const LandingPage = () => {
                                                     <div
                                                         key={index}
                                                         className="lp-travel-card"
-                                                        onClick={() => handleCategoryClick(travelTitle)}
+                                                        onClick={() => handleSubCategoryClick(travelTitle, "Transportation & Travel Services")}
                                                     >
                                                         <div className="lp-travel-thumb">
                                                             <img

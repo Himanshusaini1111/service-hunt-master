@@ -542,30 +542,37 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                                             </button>
                                         </div>
 
-                                        <div className="sh-menu-divider" />
-
-                                        {/* Partner & Services Links */}
-                                        <div className="sh-menu-group">
-                                            <div className="sh-menu-group-title">Partner & Services</div>
-                                            <button
-                                                type="button"
-                                                className="sh-menu-item"
-                                                onClick={() => handleNavigation("/form")}
-                                            >
-                                                <span className="sh-menu-item-icon"><FaHandshake /></span>
-                                                <span>Become a Partner</span>
-                                            </button>
-                                            {isVendor && (
-                                                <button
-                                                    type="button"
-                                                    className="sh-menu-item"
-                                                    onClick={() => handleNavigation("/adminscreen")}
-                                                >
-                                                    <span className="sh-menu-item-icon"><FaThLarge /></span>
-                                                    <span>Vendor Dashboard</span>
-                                                </button>
-                                            )}
-                                        </div>
+                                        {/* Partner & Services Links (hidden for Admin / SuperAdmin) */}
+                                        {(!(isAdmin || isSuperAdmin) || isVendor) && (
+                                            <>
+                                                <div className="sh-menu-divider" />
+                                                <div className="sh-menu-group">
+                                                    <div className="sh-menu-group-title">
+                                                        {isVendor ? "Vendor Tools" : "Partner & Services"}
+                                                    </div>
+                                                    {!(isAdmin || isSuperAdmin || isVendor) && (
+                                                        <button
+                                                            type="button"
+                                                            className="sh-menu-item"
+                                                            onClick={() => handleNavigation("/form")}
+                                                        >
+                                                            <span className="sh-menu-item-icon"><FaHandshake /></span>
+                                                            <span>Become a Partner</span>
+                                                        </button>
+                                                    )}
+                                                    {isVendor && (
+                                                        <button
+                                                            type="button"
+                                                            className="sh-menu-item"
+                                                            onClick={() => handleNavigation("/adminscreen")}
+                                                        >
+                                                            <span className="sh-menu-item-icon"><FaThLarge /></span>
+                                                            <span>Vendor Dashboard</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
 
                                         {/* Admin & Management Links */}
                                         {((isAdmin && !isVendor) || isSuperAdmin) && (
