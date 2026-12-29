@@ -566,6 +566,7 @@ const MyOrders = () => {
 
         return (
             <Modal
+                className="order-detail-modal"
                 title={
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <ShoppingOutlined style={{ color: '#2563eb', fontSize: '20px' }} />
@@ -575,7 +576,11 @@ const MyOrders = () => {
                 open={modalVisible}
                 onCancel={handleModalClose}
                 footer={[
-                    <Button key="close" onClick={handleModalClose} style={{ borderRadius: '8px' }}>
+                    <Button
+                        key="close"
+                        className="order-modal-btn-close"
+                        onClick={handleModalClose}
+                    >
                         Close
                     </Button>,
                     canCancelBooking(selectedBooking) && (
@@ -583,7 +588,7 @@ const MyOrders = () => {
                             key="cancel"
                             type="primary"
                             danger
-                            style={{ borderRadius: '8px' }}
+                            className="order-modal-btn-cancel"
                             onClick={() => {
                                 handleCancelBooking(selectedBooking._id, selectedBooking.serviceid);
                                 handleModalClose();
@@ -594,7 +599,8 @@ const MyOrders = () => {
                     )
                 ]}
                 width={720}
-                style={{ maxWidth: '95vw', top: 20 }}
+                centered
+                style={{ maxWidth: '95vw' }}
             >
                 <div className="order-modal-body-wrapper">
                     {/* 1. Header Hero with Service Title & Status Badge (No Booking ID, No Booking Type) */}

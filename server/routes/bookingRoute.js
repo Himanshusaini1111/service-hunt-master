@@ -14,7 +14,8 @@ const {
     calculateCommissionAndNet,
     verifyRazorpaySignature,
     calculateServerBookingTotal,
-    validatePaymentMethodForService
+    validatePaymentMethodForService,
+    validateBookingLocation
 } = require("../utils/pricing");
 
 
@@ -157,6 +158,12 @@ router.post("/bookservice", requireUser, async (req, res) => {
                 message: pricingErr.message,
                 ...(pricingErr.limitType ? { limitType: pricingErr.limitType } : {})
             });
+        }
+
+        // Enforce mandatory location / area-wise validation for ALL booking types (including Inquiry)
+        const locationCheck = validateBookingLocation(serviceData, req.body, pricing);
+        if (!locationCheck.valid) {
+            return res.status(400).json({ message: locationCheck.message });
         }
 
         const effectiveBookingType = pricing.isInquiry ? 'Inquari Booking' : (serviceData.bookingType || bookingType || 'Automatic Booking');

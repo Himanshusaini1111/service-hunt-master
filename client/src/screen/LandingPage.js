@@ -592,8 +592,8 @@ const LandingPage = () => {
         const term = searchTerm.trim();
         const loc = locationSearch.trim();
 
-        if (!term && !loc && !selectedLocation) {
-            appAlert.warning("Please enter a service name or location to search");
+        if (!loc && !selectedLocation) {
+            appAlert.warning("Please select your location first to see services in your area.");
             return;
         }
 
@@ -635,7 +635,14 @@ const LandingPage = () => {
             return;
         }
 
-        const pool = selectedLocation ? locationBasedServices : allServices;
+        if (!selectedLocation) {
+            setShowSearchResults(false);
+            setSearchResults([]);
+            appAlert.warning("Please select your location first to see services in your area.");
+            return;
+        }
+
+        const pool = locationBasedServices;
         const results = pool.filter(service => isServiceMatchingSearch(service, term));
 
 

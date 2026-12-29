@@ -115,7 +115,7 @@ export default function LoginScreen() {
             const idToken = await signInWithNativeGoogle();
             await handleGoogleLoginSuccess({ credential: idToken });
         } catch (err) {
-            setError(err?.message || 'Google login failed. Please try again.');
+            setError(err?.message || err?.errorMessage || String(err || 'Google login failed. Please try again.'));
             setLoading(false);
         }
     };

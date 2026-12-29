@@ -82,6 +82,21 @@ function Bookingscreen() {
   const [showBill, setShowBill] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [selectedServiceArea, setSelectedServiceArea] = useState(null);
+  const [userLocation, setUserLocation] = useState(() => {
+    try {
+      const raw = localStorage.getItem('selectedLocation');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'string') return parsed.trim() ? parsed : null;
+      if (parsed && typeof parsed === 'object') {
+        const label = parsed.display_name || parsed.city || parsed.name || '';
+        return String(label).trim() ? parsed : null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedUnitIndex, setSelectedUnitIndex] = useState(0);
   const [availableUnits, setAvailableUnits] = useState([]);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('CASH_AFTER_SERVICE');
@@ -240,72 +255,156 @@ function Bookingscreen() {
     fetchData();
   }, [serviceid]);
 
-  // Handle location selection
+  // Extract city/area tokens (excluding generic state/country so Jaipur does not falsely match Sikar)
+  const extractUserLocationTokens = (rawLoc) => {
+    const cityTokens = new Set();
+    const allTokens = new Set();
+    const skipWords = new Set(['india', 'bharat']);
+
+    const addPart = (raw, targetSet) => {
+      if (!raw || typeof raw !== 'string') return;
+      raw.split(',').forEach((part) => {
+        const clean = part.toLowerCase().trim();
+        if (clean.length >= 3 && !skipWords.has(clean) && !/^\d{5,6}$/.test(clean)) {
+          targetSet.add(clean);
+          allTokens.add(clean);
+        }
+      });
+    };
+
+    if (!rawLoc) return { cityTokens: [], allTokens: [], label: '' };
+
+    if (typeof rawLoc === 'string') {
+      const parts = rawLoc.split(',').map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 0) addPart(parts[0], cityTokens);
+      addPart(rawLoc, allTokens);
+      return {
+        cityTokens: Array.from(cityTokens),
+        allTokens: Array.from(allTokens),
+        label: parts[0] || rawLoc.trim()
+      };
+    }
+
+    if (typeof rawLoc === 'object') {
+      const addr = rawLoc.address && typeof rawLoc.address === 'object' ? rawLoc.address : {};
+      const stateLower = String(addr.state || rawLoc.state || '').trim().toLowerCase();
+
+      [rawLoc.city, rawLoc.locationName, rawLoc.name, addr.city, addr.town, addr.village, addr.suburb, addr.county, addr.state_district, addr.municipality].forEach((val) => {
+        if (val && String(val).trim().toLowerCase() !== stateLower) {
+          addPart(String(val), cityTokens);
+        }
+      });
+
+      const displayParts = String(rawLoc.display_name || '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (displayParts.length > 0) {
+        const firstLower = displayParts[0].toLowerCase();
+        if (!stateLower || firstLower !== stateLower) {
+          addPart(displayParts[0], cityTokens);
+        }
+      }
+
+      addPart(rawLoc.display_name, allTokens);
+      addPart(rawLoc.city, allTokens);
+      addPart(rawLoc.state, allTokens);
+      addPart(addr.state, allTokens);
+      addPart(rawLoc.locationName, allTokens);
+      addPart(rawLoc.locationAddress, allTokens);
+
+      const cityList = Array.from(cityTokens);
+      return {
+        cityTokens: cityList.length > 0 ? cityList : Array.from(allTokens),
+        allTokens: Array.from(allTokens),
+        label: displayParts[0] || rawLoc.city || rawLoc.locationName || rawLoc.name || ''
+      };
+    }
+
+    return { cityTokens: [], allTokens: [], label: '' };
+  };
+
+  const doesAreaMatchUserLocation = (area, userTokens) => {
+    if (!area || userTokens.allTokens.length === 0) return false;
+    const areaName = String(area.locationName || '').trim().toLowerCase();
+    if (!areaName) return false;
+
+    if (userTokens.cityTokens.some((tok) => areaName === tok || areaName.includes(tok) || (areaName.length >= 3 && tok.includes(areaName)))) {
+      return true;
+    }
+
+    const areaAddrParts = String(area.locationAddress || '').split(',').map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const isStateWide = areaAddrParts.length === 0 || areaAddrParts[0] === areaName;
+    if (isStateWide && userTokens.allTokens.some((tok) => tok === areaName)) {
+      return true;
+    }
+
+    return false;
+  };
+
+  const checkServiceCoverage = (svc, loc) => {
+    if (!svc || !loc) return { covered: false, availableLabel: '', userLabel: '' };
+    const userTokens = extractUserLocationTokens(loc);
+    if (userTokens.allTokens.length === 0) return { covered: false, availableLabel: '', userLabel: '' };
+
+    const areas = normalizeLocationPricing(svc.locationPricing);
+    if (areas.length > 0) {
+      const matchedArea = areas.find((a) => doesAreaMatchUserLocation(a, userTokens)) || null;
+      return {
+        covered: Boolean(matchedArea),
+        matchedArea,
+        availableLabel: areas.map((a) => a.locationName).filter(Boolean).join(', '),
+        userLabel: userTokens.label
+      };
+    }
+
+    const serviceAddr = String(svc.address || '').trim();
+    if (!serviceAddr) {
+      return { covered: true, matchedArea: null, availableLabel: '', userLabel: userTokens.label };
+    }
+
+    const svcParts = serviceAddr.split(',').map((p) => p.trim().toLowerCase()).filter((p) => p.length >= 3 && p !== 'india' && !/^\d{5,6}$/.test(p));
+    const svcFirst = svcParts[0] || '';
+    const matched =
+      userTokens.cityTokens.some((tok) => svcFirst === tok || svcFirst.includes(tok) || (svcFirst.length >= 3 && tok.includes(svcFirst))) ||
+      (svcParts.length === 1 && userTokens.allTokens.some((tok) => tok === svcFirst));
+
+    return {
+      covered: matched,
+      matchedArea: null,
+      availableLabel: serviceAddr,
+      userLabel: userTokens.label
+    };
+  };
+
+  // Handle location selection strictly matching user's active location (no blind fallback to areas[0])
   useEffect(() => {
     if (!service) return;
 
     const areas = normalizeLocationPricing(service.locationPricing);
-    console.log("Areas from service:", areas);
-
     if (areas.length === 0) {
       setSelectedServiceArea(null);
       return;
     }
 
-    if (areas.length === 1) {
-      setSelectedServiceArea(areas[0]);
+    const activeUserLoc = userLocation || getSavedUserLocation();
+    if (activeUserLoc) {
+      const coverage = checkServiceCoverage(service, activeUserLoc);
+      setSelectedServiceArea(coverage.matchedArea || null);
       return;
     }
 
+    // If user hasn't picked a global location yet, check nav state strictly against available areas
     const fromNav = locationRoute.state?.selectedServiceArea;
     if (fromNav) {
-      let locationName = null;
-      if (typeof fromNav === 'string') {
-        locationName = fromNav;
-      } else if (fromNav.locationName) {
-        locationName = fromNav.locationName;
-      } else if (fromNav.city) {
-        locationName = fromNav.city;
-      } else if (fromNav.name) {
-        locationName = fromNav.name;
-      }
-
-      if (locationName) {
-        const found = areas.find((a) =>
-          a.locationName === locationName ||
-          a.locationName.toLowerCase().includes(locationName.toLowerCase()) ||
-          locationName.toLowerCase().includes(a.locationName.toLowerCase())
-        );
-        if (found) {
-          setSelectedServiceArea(found);
-          return;
-        }
-      }
+      const navTokens = extractUserLocationTokens(fromNav);
+      const found = areas.find((a) => doesAreaMatchUserLocation(a, navTokens));
+      setSelectedServiceArea(found || null);
+      return;
     }
 
-    const savedLocation = localStorage.getItem("selectedLocation");
-    if (savedLocation) {
-      try {
-        const location = JSON.parse(savedLocation);
-        let locationName = location.city || location.display_name?.split(',')[0] || location.locationName;
-        if (locationName) {
-          const found = areas.find((a) =>
-            a.locationName === locationName ||
-            a.locationName.toLowerCase().includes(locationName.toLowerCase()) ||
-            locationName.toLowerCase().includes(a.locationName.toLowerCase())
-          );
-          if (found) {
-            setSelectedServiceArea(found);
-            return;
-          }
-        }
-      } catch (error) {
-        console.error("Error parsing saved location:", error);
-      }
-    }
-
-    setSelectedServiceArea(areas[0]);
-  }, [service, locationRoute.state]);
+    setSelectedServiceArea(null);
+  }, [service, locationRoute.state, userLocation]);
 
   // Calculate days between dates
   useEffect(() => {
@@ -489,6 +588,22 @@ function Bookingscreen() {
     });
   };
 
+  const getSavedUserLocation = () => {
+    try {
+      const raw = localStorage.getItem('selectedLocation');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'string') return parsed.trim() ? parsed : null;
+      if (parsed && typeof parsed === 'object') {
+        const label = parsed.display_name || parsed.city || parsed.name || '';
+        return String(label).trim() ? parsed : null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
 const handleBooking = async (e) => {
   e.preventDefault();
 
@@ -503,6 +618,34 @@ const handleBooking = async (e) => {
     return;
   }
 
+  const savedUserLocation = getSavedUserLocation();
+  if (!savedUserLocation) {
+    Swal.fire({
+      title: 'Location Required',
+      text: 'Please select your location first from the top bar before booking — services are confirmed area-wise.',
+      icon: 'warning',
+      confirmButtonText: 'OK'
+    });
+    return;
+  }
+
+  const locationCoverage = checkServiceCoverage(service, savedUserLocation);
+  if (!locationCoverage.covered) {
+    Swal.fire({
+      title: 'Not Available in Your Location',
+      text: `This service is not available in ${locationCoverage.userLabel || 'your selected location'}. Available in: ${locationCoverage.availableLabel || 'specified areas only'}. Please choose a matching location or browse services in your area.`,
+      icon: 'error',
+      confirmButtonText: 'OK'
+    });
+    return;
+  }
+
+  const coverageAreas = normalizeLocationPricing(service?.locationPricing);
+  if (coverageAreas.length > 0 && !selectedServiceArea) {
+    Swal.fire('Location Required', 'Please select your service area first — availability and prices depend on the service area.', 'warning');
+    return;
+  }
+
     if (!showBill) {
     if (!name.trim() || !phone.trim() || !description.trim()) {
       Swal.fire('Error', 'Please fill all required fields', 'error');
@@ -514,8 +657,17 @@ const handleBooking = async (e) => {
       return;
     }
 
+    const locationType = getLocationType();
+    if (locationType === 'Simple' && !address.trim()) {
+      Swal.fire('Error', 'Please provide the service address', 'error');
+      return;
+    }
+    if (locationType === 'Rental' && (!pickupAddress.trim() || !dropAddress.trim())) {
+      Swal.fire('Error', 'Both pickup and drop addresses are required', 'error');
+      return;
+    }
+
     if (bookingType !== 'Inquari Booking') {
-      const locationType = getLocationType();
       const currentUnit = availableUnits[selectedUnitIndex] || availableUnits[0];
       const unitType = currentUnit?.unit || service?.unit || 'per day';
       const isMerged = currentUnit?.isMerged || service?.isMerged || false;
@@ -528,19 +680,6 @@ const handleBooking = async (e) => {
       }
       if (isHourUnit(effectiveTimeType) && selectedSlots.length === 0) {
         Swal.fire('Error', 'Please select at least one time slot', 'error');
-        return;
-      }
-      if (locationType === 'Simple' && !address) {
-        Swal.fire('Error', 'Please provide the service address', 'error');
-        return;
-      }
-      if (locationType === 'Rental' && (!pickupAddress || !dropAddress)) {
-        Swal.fire('Error', 'Both pickup and drop addresses are required', 'error');
-        return;
-      }
-      const coverageAreas = normalizeLocationPricing(service?.locationPricing);
-      if (coverageAreas.length > 0 && !selectedServiceArea) {
-        Swal.fire('Error', 'Please select which area you are booking for — prices depend on the service area.', 'error');
         return;
       }
     }
@@ -608,6 +747,7 @@ const handleBooking = async (e) => {
         locationAddress: selectedServiceArea.locationAddress,
         extraPrice: Number(selectedServiceArea.extraPrice) || 0,
       } : undefined,
+      userLocation: savedUserLocation,
       quantity: quantity,
       fromDate: bookingDates[0] || '',
       toDate: bookingDates[bookingDates.length - 1] || '',
@@ -1147,7 +1287,10 @@ const handleBooking = async (e) => {
 
   return (
     <div className="bookingscreen-page">
-      <Navbar />
+      <Navbar
+        selectedLocation={userLocation}
+        onLocationSelect={(loc) => setUserLocation(loc || null)}
+      />
 
       <div className="bookingscreen-container">
         {/* Breadcrumb Navigation */}
@@ -1528,6 +1671,28 @@ const handleBooking = async (e) => {
                 </div>
               )}
 
+              {/* Location mismatch warning banner */}
+              {userLocation && !checkServiceCoverage(service, userLocation).covered && (
+                <div
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                    marginBottom: '12px',
+                    color: '#991b1b',
+                    fontSize: '0.85rem',
+                    fontWeight: 600,
+                    lineHeight: 1.4
+                  }}
+                >
+                  ⚠️ Not available in <strong>{checkServiceCoverage(service, userLocation).userLabel || 'your location'}</strong>.
+                  {checkServiceCoverage(service, userLocation).availableLabel && (
+                    <span> Available in: <strong>{checkServiceCoverage(service, userLocation).availableLabel}</strong>.</span>
+                  )}
+                </div>
+              )}
+
               {/* Primary Action Buttons */}
               <div className="bs-cta-group">
                 <button
@@ -1541,6 +1706,36 @@ const handleBooking = async (e) => {
                         icon: 'warning',
                         confirmButtonText: 'Go to Login'
                       }).then(() => navigate('/login'));
+                      return;
+                    }
+                    const activeLoc = getSavedUserLocation();
+                    if (!activeLoc) {
+                      Swal.fire({
+                        title: 'Location Required',
+                        text: 'Please select your location first from the top bar before booking — services are confirmed area-wise.',
+                        icon: 'warning',
+                        confirmButtonText: 'OK'
+                      });
+                      return;
+                    }
+                    const locCoverage = checkServiceCoverage(service, activeLoc);
+                    if (!locCoverage.covered) {
+                      Swal.fire({
+                        title: 'Not Available in Your Location',
+                        text: `This service is not available in ${locCoverage.userLabel || 'your selected location'}. Available in: ${locCoverage.availableLabel || 'specified areas only'}. Please choose a matching location or browse services in your area.`,
+                        icon: 'error',
+                        confirmButtonText: 'OK'
+                      });
+                      return;
+                    }
+                    const coverageAreas = normalizeLocationPricing(service?.locationPricing);
+                    if (coverageAreas.length > 0 && !selectedServiceArea) {
+                      Swal.fire({
+                        title: 'Service Area Required',
+                        text: 'Please select your service area first — availability and pricing depend on your area.',
+                        icon: 'warning',
+                        confirmButtonText: 'OK'
+                      });
                       return;
                     }
                     setShowBookingModal(true);

@@ -178,7 +178,7 @@ function RegisterScreen() {
       const idToken = await signInWithNativeGoogle();
       await handleGoogleRegister({ credential: idToken });
     } catch (err) {
-      setError(err?.message || 'Google registration failed. Please try again.');
+      setError(err?.message || err?.errorMessage || String(err || 'Google registration failed. Please try again.'));
       setLoading(false);
     }
   };

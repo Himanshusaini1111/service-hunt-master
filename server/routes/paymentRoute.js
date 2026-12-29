@@ -8,6 +8,7 @@ const {
     roundCurrency,
     calculateServerBookingTotal,
     validatePaymentMethodForService,
+    validateBookingLocation,
     verifyRazorpaySignature
 } = require('../utils/pricing');
 
@@ -71,7 +72,15 @@ router.post('/create-order', requireUser, async (req, res) => {
             });
         }
 
-        const pricing = calculateServerBookingTotal(serviceData, bookingPayload || req.body);
+        const effectivePayload = bookingPayload || req.body;
+        const pricing = calculateServerBookingTotal(serviceData, effectivePayload);
+        const locationCheck = validateBookingLocation(serviceData, effectivePayload, pricing);
+        if (!locationCheck.valid) {
+            return res.status(400).json({
+                success: false,
+                message: locationCheck.message
+            });
+        }
         if (pricing.isInquiry || pricing.totalAmount <= 0) {
             return res.status(400).json({
                 success: false,

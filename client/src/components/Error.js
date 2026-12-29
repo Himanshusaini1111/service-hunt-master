@@ -1,10 +1,15 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { FaExclamationCircle, FaTimes } from "react-icons/fa";
 
-export default function Error({ message, dismissible = true }) {
+export default function Error({ message, error, dismissible = true }) {
+    const displayMessage = message || error;
     const [visible, setVisible] = useState(true);
 
-    if (!visible || !message) return null;
+    useEffect(() => {
+        if (displayMessage) setVisible(true);
+    }, [displayMessage]);
+
+    if (!visible || !displayMessage) return null;
 
     return (
         <div
@@ -22,7 +27,7 @@ export default function Error({ message, dismissible = true }) {
             <div className="d-flex align-items-center gap-2">
                 <FaExclamationCircle style={{ fontSize: "1.2rem", flexShrink: 0 }} />
                 <span style={{ fontWeight: 500, fontSize: "0.95rem" }}>
-                    {typeof message === "string" ? message : "Something went wrong. Please try again."}
+                    {typeof displayMessage === "string" ? displayMessage : "Something went wrong. Please try again."}
                 </span>
             </div>
             {dismissible && (

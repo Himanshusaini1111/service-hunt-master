@@ -380,6 +380,219 @@ function validateBankDetails(bankDetails = {}, method = null) {
     };
 }
 
+function extractLocationTokens(rawLoc) {
+    const cityTokens = new Set();
+    const allTokens = new Set();
+    const skipWords = new Set(["india", "bharat"]);
+
+    const addPart = (raw, targetSet) => {
+        if (!raw || typeof raw !== "string") return;
+        raw.split(",").forEach((part) => {
+            const clean = part.toLowerCase().trim();
+            if (clean.length >= 3 && !skipWords.has(clean) && !/^\d{5,6}$/.test(clean)) {
+                targetSet.add(clean);
+                allTokens.add(clean);
+            }
+        });
+    };
+
+    if (!rawLoc) return { cityTokens: [], allTokens: [], label: "" };
+
+    if (typeof rawLoc === "string") {
+        const parts = rawLoc.split(",").map((p) => p.trim()).filter(Boolean);
+        if (parts.length > 0) addPart(parts[0], cityTokens);
+        addPart(rawLoc, allTokens);
+        return {
+            cityTokens: Array.from(cityTokens),
+            allTokens: Array.from(allTokens),
+            label: parts[0] || rawLoc.trim()
+        };
+    }
+
+    if (typeof rawLoc === "object") {
+        const addr = rawLoc.address && typeof rawLoc.address === "object" ? rawLoc.address : {};
+        const stateLower = String(addr.state || rawLoc.state || "").trim().toLowerCase();
+
+        // Specific city/area tokens (exclude state/country so Jaipur doesn't falsely match Sikar)
+        [rawLoc.city, rawLoc.locationName, rawLoc.name, addr.city, addr.town, addr.village, addr.suburb, addr.county, addr.state_district, addr.municipality].forEach((val) => {
+            if (val && String(val).trim().toLowerCase() !== stateLower) {
+                addPart(String(val), cityTokens);
+            }
+        });
+
+        const displayParts = String(rawLoc.display_name || "")
+            .split(",")
+            .map((p) => p.trim())
+            .filter(Boolean);
+        if (displayParts.length > 0) {
+            const firstLower = displayParts[0].toLowerCase();
+            if (!stateLower || firstLower !== stateLower) {
+                addPart(displayParts[0], cityTokens);
+            }
+        }
+
+        // Full token set (includes state for state-wide services like locationName: "Rajasthan")
+        addPart(rawLoc.display_name, allTokens);
+        addPart(rawLoc.city, allTokens);
+        addPart(rawLoc.state, allTokens);
+        addPart(addr.state, allTokens);
+        addPart(rawLoc.locationName, allTokens);
+        addPart(rawLoc.locationAddress, allTokens);
+
+        const cityList = Array.from(cityTokens);
+        return {
+            cityTokens: cityList.length > 0 ? cityList : Array.from(allTokens),
+            allTokens: Array.from(allTokens),
+            label: displayParts[0] || rawLoc.city || rawLoc.locationName || rawLoc.name || ""
+        };
+    }
+
+    return { cityTokens: [], allTokens: [], label: "" };
+}
+
+function doesAreaMatchUserLocation(area, userTokens) {
+    if (!area || userTokens.allTokens.length === 0) return false;
+    const areaName = String(area.locationName || "").trim().toLowerCase();
+    if (!areaName) return false;
+
+    // 1. Direct match against user's city/area tokens
+    if (userTokens.cityTokens.some((tok) => areaName === tok || areaName.includes(tok) || (areaName.length >= 3 && tok.includes(areaName)))) {
+        return true;
+    }
+
+    // 2. Allow state-wide coverage (e.g., locationName === "Rajasthan") to match user's state token
+    const areaAddrParts = String(area.locationAddress || "").split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const isStateWide = areaAddrParts.length === 0 || areaAddrParts[0] === areaName;
+    if (isStateWide && userTokens.allTokens.some((tok) => tok === areaName)) {
+        return true;
+    }
+
+    return false;
+}
+
+function isServiceCoveredAtUserLocation(serviceData, rawUserLoc) {
+    const userTokens = extractLocationTokens(rawUserLoc);
+    if (userTokens.allTokens.length === 0) return { covered: true, availableLabel: "" };
+
+    const coverageAreas = Array.isArray(serviceData.locationPricing) ? serviceData.locationPricing : [];
+    if (coverageAreas.length > 0) {
+        const matched = coverageAreas.some((area) => doesAreaMatchUserLocation(area, userTokens));
+        return {
+            covered: matched,
+            availableLabel: coverageAreas.map((a) => a.locationName).filter(Boolean).join(", "),
+            userLabel: userTokens.label
+        };
+    }
+
+    // Fallback: match against service.address first (city/area) part or state-wide if no city specified
+    const serviceAddr = String(serviceData.address || "").trim();
+    if (!serviceAddr) {
+        return { covered: true, availableLabel: "", userLabel: userTokens.label };
+    }
+
+    const svcParts = serviceAddr.split(",").map((p) => p.trim().toLowerCase()).filter((p) => p.length >= 3 && p !== "india" && !/^\d{5,6}$/.test(p));
+    const svcFirst = svcParts[0] || "";
+    const matched =
+        userTokens.cityTokens.some((tok) => svcFirst === tok || svcFirst.includes(tok) || (svcFirst.length >= 3 && tok.includes(svcFirst))) ||
+        (svcParts.length === 1 && userTokens.allTokens.some((tok) => tok === svcFirst));
+
+    return {
+        covered: matched,
+        availableLabel: serviceAddr,
+        userLabel: userTokens.label
+    };
+}
+
+function validateBookingLocation(serviceData, payload = {}, pricing = null) {
+    const locTypeRaw =
+        payload.locationType ||
+        (Array.isArray(serviceData.locations) && serviceData.locations[0]) ||
+        "Simple";
+    const locType = String(locTypeRaw).trim().toLowerCase();
+    const coverageAreas = Array.isArray(serviceData.locationPricing) ? serviceData.locationPricing : [];
+
+    // 1. If area-wise pricing is configured, a valid matching service area is required
+    if (coverageAreas.length > 0) {
+        const matched =
+            pricing?.sanitizedServiceArea ||
+            resolveServiceArea(serviceData, payload.selectedServiceArea);
+        if (!matched) {
+            return {
+                valid: false,
+                message: "Please select your service area first — availability and pricing depend on your location."
+            };
+        }
+
+        // Also ensure user's selected location actually matches one of the service's covered areas
+        if (payload.userLocation) {
+            const areaMatchesUser = doesAreaMatchUserLocation(matched, extractLocationTokens(payload.userLocation));
+            const coverageCheck = isServiceCoveredAtUserLocation(serviceData, payload.userLocation);
+            if (!areaMatchesUser || !coverageCheck.covered) {
+                return {
+                    valid: false,
+                    message: `This service is not available in ${coverageCheck.userLabel || "your selected location"}. Available in: ${coverageCheck.availableLabel}.`
+                };
+            }
+        }
+    } else if (payload.userLocation) {
+        const coverageCheck = isServiceCoveredAtUserLocation(serviceData, payload.userLocation);
+        if (!coverageCheck.covered) {
+            return {
+                valid: false,
+                message: `This service is not available in ${coverageCheck.userLabel || "your selected location"}. Available in: ${coverageCheck.availableLabel}.`
+            };
+        }
+    }
+
+    const cleanAddr = typeof payload.address === "string" ? payload.address.trim() : "";
+    const cleanPickup = typeof payload.pickupAddress === "string" ? payload.pickupAddress.trim() : "";
+    const cleanDrop = typeof payload.dropAddress === "string" ? payload.dropAddress.trim() : "";
+
+    const rawUserLoc = payload.userLocation;
+    const hasUserLoc =
+        (typeof rawUserLoc === "string" && rawUserLoc.trim().length > 0) ||
+        Boolean(
+            rawUserLoc &&
+                typeof rawUserLoc === "object" &&
+                String(rawUserLoc.display_name || rawUserLoc.city || rawUserLoc.name || "").trim()
+        );
+
+    // 2. Enforce location fields for ALL booking types (including Inquiry)
+    if (locType === "rental" || locType === "multiple") {
+        if (!cleanPickup || !cleanDrop) {
+            return {
+                valid: false,
+                message: "Both pickup and drop locations are required to book this service."
+            };
+        }
+        return { valid: true };
+    }
+
+    if (locType === "simple" || locType === "single") {
+        if (!cleanAddr) {
+            return {
+                valid: false,
+                message: "Please provide your service address / location to book this service."
+            };
+        }
+        return { valid: true };
+    }
+
+    // For "No" or any other locationType, require either a matched area, userLocation, or address
+    const hasMatchedArea = Boolean(
+        pricing?.sanitizedServiceArea ||
+        resolveServiceArea(serviceData, payload.selectedServiceArea)
+    );
+    if (!hasMatchedArea && !hasUserLoc && !cleanAddr) {
+        return {
+            valid: false,
+            message: "Please select your location first before booking this service."
+        };
+    }
+
+    return { valid: true };
+}
+
 module.exports = {
     ESCROW_HOLD_MS,
     MIN_PAYOUT_AMOUNT,
@@ -392,5 +605,6 @@ module.exports = {
     verifyRazorpaySignature,
     calculateServerBookingTotal,
     validatePaymentMethodForService,
+    validateBookingLocation,
     validateBankDetails
 };

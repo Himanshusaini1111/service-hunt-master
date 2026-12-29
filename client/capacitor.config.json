@@ -19,6 +19,9 @@
       "style": "LIGHT",
       "backgroundColor": "#EFF2FF"
     },
+    "SystemBars": {
+      "insetsHandling": "disable"
+    },
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]
     },

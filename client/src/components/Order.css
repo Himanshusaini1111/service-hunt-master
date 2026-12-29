@@ -627,6 +627,11 @@
 
   .order-btn-cancel {
     min-width: 100%;
+    background: #fef2f2 !important;
+    border: 1px solid #fecaca !important;
+    color: #dc2626 !important;
+    font-weight: 700;
+    min-height: 38px;
   }
 }
 
@@ -835,6 +840,11 @@
   line-height: 1.5;
 }
 
+.order-modal-btn-close,
+.order-modal-btn-cancel {
+  border-radius: 8px;
+}
+
 @media (max-width: 600px) {
   .ant-modal {
     max-width: calc(100vw - 16px) !important;
@@ -862,15 +872,86 @@
     padding: 14px 14px;
   }
 
-  .ant-modal .ant-modal-footer {
+  .order-detail-modal {
+    top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .order-detail-modal .ant-modal-content {
+    display: flex !important;
+    flex-direction: column !important;
+    max-height: calc(100vh - 108px) !important;
+    max-height: calc(100dvh - 108px) !important;
+    padding: 0 !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+  }
+
+  .order-detail-modal .ant-modal-header {
+    flex-shrink: 0 !important;
+    padding: 14px 16px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  .order-detail-modal .ant-modal-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px !important;
+  }
+
+  .order-detail-modal .ant-modal-footer {
+    flex-shrink: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 12px 14px !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border-top: 1px solid #e2e8f0 !important;
+  }
+
+  .order-detail-modal .ant-modal-footer .order-modal-btn-close,
+  .order-detail-modal .ant-modal-footer .order-modal-btn-cancel {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    height: 44px !important;
+    margin: 0 !important;
+    border-radius: 10px !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+  }
+
+  .order-detail-modal .ant-modal-footer .order-modal-btn-close {
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #334155 !important;
+  }
+
+  .order-detail-modal .ant-modal-footer .order-modal-btn-cancel {
+    background: #dc2626 !important;
+    border: 1px solid #dc2626 !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25) !important;
+  }
+
+  .ant-modal:not(.order-detail-modal) .ant-modal-footer {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .ant-modal .ant-modal-footer button {
+  .ant-modal:not(.order-detail-modal) .ant-modal-footer button {
     margin: 0 !important;
     width: 100%;
-    min-height: 38px;
+    min-height: 40px;
   }
 }

@@ -41,7 +41,7 @@ export async function signInWithNativeGoogle() {
   const idToken = response?.result?.idToken;
   if (!idToken) {
     throw new Error(
-      'Google Sign-In did not return an ID token. Please make sure the APK SHA-1 is added in Google Cloud Console (Android OAuth client for com.servicehunt.app).'
+      'Google Sign-In did not return an ID token. Please add this APK SHA-1 in Google Cloud Console (Android OAuth client for com.servicehunt.app).'
     );
   }
   return idToken;

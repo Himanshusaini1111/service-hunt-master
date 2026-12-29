@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import LocationSearch from "./LocationSearch";
+import { appAlert } from "../utils/appAlert";
 import "./Navbar.css";
 
 // Crisp SVG icons
@@ -45,6 +46,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
     // Refs to guard against rapid location updates and outside clicks
     const isProcessingLocation = useRef(false);
     const lastSelectedLocation = useRef(null);
+    const lastLocationPromptAt = useRef(0);
     const dropdownRef = useRef(null);
     const locationSearchRef = useRef(null);
 
@@ -59,7 +61,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
 
     // Sync currentLocation with selectedLocation prop if provided
     useEffect(() => {
-        if (selectedLocation) {
+        if (selectedLocation !== undefined) {
             setCurrentLocation(selectedLocation);
         }
     }, [selectedLocation]);
@@ -266,7 +268,30 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
         }
     };
 
+    const requireLocationForSearch = (e) => {
+        if (currentLocation) return true;
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (e?.target && typeof e.target.blur === 'function') e.target.blur();
+
+        setIsDropdownOpen(false);
+        setShowLocationSearch(true);
+
+        const now = Date.now();
+        if (now - lastLocationPromptAt.current > 1500) {
+            lastLocationPromptAt.current = now;
+            appAlert.warning("Please select your location first to see services in your area.", {
+                title: "Location Required"
+            });
+        }
+        return false;
+    };
+
     const handleSearchChange = (e) => {
+        if (!requireLocationForSearch(e)) {
+            setSearchTerm('');
+            if (searchService) searchService('');
+            return;
+        }
         const term = e.target.value;
         setSearchTerm(term);
         if (searchService) {
@@ -297,6 +322,10 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
             } else {
                 localStorage.removeItem("selectedLocation");
                 setCurrentLocation(null);
+                setSearchTerm('');
+                if (searchService) {
+                    searchService('');
+                }
                 if (onLocationSelect) {
                     onLocationSelect(null);
                 }
@@ -307,7 +336,7 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
                 isProcessingLocation.current = false;
             }, 300);
         }
-    }, [onLocationSelect]);
+    }, [onLocationSelect, searchService]);
 
     const toggleLocationSearch = () => {
         setShowLocationSearch((prev) => !prev);
@@ -373,20 +402,40 @@ function Navbar({ filterByLocation, searchService, onLocationSelect, selectedLoc
 
                 {/* Optional Search Bar (Visible when searchService prop is provided) */}
                 {searchService && (
-                    <div className="sh-nav-search-container">
+                    <div
+                        className="sh-nav-search-container"
+                        onMouseDown={(e) => {
+                            if (!currentLocation) {
+                                e.stopPropagation();
+                            }
+                        }}
+                        onClick={() => {
+                            if (!currentLocation) requireLocationForSearch();
+                        }}
+                    >
                         <FaSearch className="sh-nav-search-icon" />
                         <input
                             type="text"
                             className="sh-nav-search-input"
-                            placeholder="Search services..."
+                            placeholder={currentLocation ? "Search services..." : "Select location first..."}
                             value={searchTerm}
+                            readOnly={!currentLocation}
+                            onFocus={(e) => {
+                                if (!currentLocation) requireLocationForSearch(e);
+                            }}
                             onChange={handleSearchChange}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !currentLocation) {
+                                    requireLocationForSearch(e);
+                                }
+                            }}
                         />
                         {searchTerm && (
                             <button
                                 type="button"
                                 className="sh-nav-search-clear"
-                                onClick={() => {
+                                onClick={(e) => {
+                                    e.stopPropagation();
                                     setSearchTerm('');
                                     searchService('');
                                 }}

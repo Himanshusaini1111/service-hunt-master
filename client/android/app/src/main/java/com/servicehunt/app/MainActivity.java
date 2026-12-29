@@ -29,10 +29,22 @@ public class MainActivity extends BridgeActivity {
         createBookingAlarmChannels();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.requestApplyInsets(contentView);
+        }
+    }
+
     /**
      * Prevents Android 15/16 edge-to-edge mode from overlapping the phone status bar
      * (clock, battery, notch) or bottom gesture/navigation bar with the app navbar/content.
+     * Note: Capacitor 8 SystemBars plugin insetsHandling is set to "disable" in capacitor.config.json
+     * so this listener is the single owner of system bar & keyboard insets.
      */
+    @SuppressWarnings("deprecation")
     private void configureSystemBarsAndInsets() {
         Window window = getWindow();
         if (window != null) {
@@ -53,15 +65,17 @@ public class MainActivity extends BridgeActivity {
                 Insets systemInsets = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
+                Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottomPadding = Math.max(systemInsets.bottom, imeInsets.bottom);
                 view.setPadding(
                     systemInsets.left,
                     systemInsets.top,
                     systemInsets.right,
-                    systemInsets.bottom
+                    bottomPadding
                 );
                 return WindowInsetsCompat.CONSUMED;
             });
-            ViewCompat.requestApplyInsets(contentView);
+            contentView.post(() -> ViewCompat.requestApplyInsets(contentView));
         }
     }
 
